@@ -1,0 +1,206 @@
+# CLAUDE.md — Anamnez Taslağı (clinical-mvp)
+
+Bu dosya projenin tek hafızasıdır: mimari, dosya haritası ve alınan her karar
+burada tutulur. Her adımda güncellenir.
+
+**Durum: Adım 1 tamamlandı.** İskelet kuruldu. Henüz kayıt arayüzü, API çağrısı
+veya not üretimi yok.
+
+---
+
+## 1. Ürün
+
+Hekim muayeneyi kaydeder. Sistem Türkçe transkripsiyon yapar, sabit bir şablona
+göre yapılandırılmış anamnez notu yazar ve yapılandırılabilir bir kontrol
+listesine karşı eksiklik denetimi çalıştırır. Hekim notu düzenler ve dışa
+aktarır.
+
+**Hedef kullanıcı:** Başlangıçta İSG hekimleri (OSGB), sonrasında hastaneler ve
+muayenehaneler. Ürün genel bir medical scribe olarak konumlanıyor; İSG ilk
+dikey.
+
+---
+
+## 2. v0 kapsamı
+
+**İÇERİDE:** tek sayfa; Kaydet/Durdur; sesin backend'e yüklenmesi; batch Türkçe
+transkripsiyon; şablona göre not üretimi (1. LLM çağrısı); kontrol listesine
+göre eksiklik denetimi (2. LLM çağrısı); solda düzenlenebilir not, sağda
+işaretlenen eksikler; panoya kopyala; .txt indir.
+
+**DIŞARIDA — yapılmayacak, altyapısı da hazırlanmayacak:** canlı/streaming
+transkripsiyon; konuşmacı ayrıştırma (diarization); giriş/kullanıcı hesapları/
+çok kiracılı yapı; veritabanı; ses veya transkriptin istek sonrasına kalması;
+HBYS/EHR entegrasyonu; ICD kodlama; faturalama.
+
+---
+
+## 3. Değişmez kurallar
+
+1. **Bu kod tabanında asla gerçek hasta verisi bulunmaz.** Test, kurucuların
+   kendi canlandırdığı sentetik muayenelerle yapılır. Gerçek hasta verisi
+   varsaydığı için eklenmesi gereken hiçbir özellik eklenmez.
+2. **Tüm anahtarlar `.env.local` içinde.** Kaynak koda yazılmaz, tarayıcı
+   paketine girmez. `.env*` ilk commit'ten itibaren `.gitignore` içinde
+   (`.gitignore:34`). Hiçbir değişken `NEXT_PUBLIC_` öneki almaz.
+3. **Ses ve transkript bellekte ya da istek sonunda silinen geçici dosyada
+   kalır.** Kalıcı diske yazılmaz. Konsola veya herhangi bir log servisine
+   yazılmaz. **Bu hata yollarını da kapsar:** fırlatılan bir API hatası çoğu
+   zaman istek gövdesini taşır, bu yüzden hata mesajları temizlenir. Kabul
+   edilen bedel: hata ayıklama zayıflar, arıza "transkripsiyon başarısız,
+   aşama 2" olarak görünür.
+4. **Her çıktı arayüzde hekimin doğrulayacağı bir taslak olarak çerçevelenir**,
+   asla klinik sonuç olarak değil. Eksiklik kontrolü önerir, tanı koymaz.
+
+---
+
+## 4. Teknoloji
+
+Tek bir Next.js uygulaması (App Router), TypeScript, Tailwind. Backend için API
+route'ları. Ayrı sunucu yok, veritabanı yok. Yerelde `npm run dev` ile çalışır.
+Deployment kurulumu henüz yapılmayacak.
+
+Kurulu sürümler: Next.js 16.4.0, React 19.3.0, Tailwind 4, TypeScript.
+
+STT tek bir `transcribe(audio): Promise<string>` fonksiyonunun arkasında
+(`src/lib/stt.ts`), sağlayıcı başka hiçbir yere dokunmadan değiştirilebilsin
+diye. LLM çağrıları için aynı ayrım (`src/lib/llm.ts`).
+
+---
+
+## 5. Kararlar
+
+| # | Karar | Gerekçe |
+|---|---|---|
+| D1 | **Azure OpenAI, AB bölgesi** (doğrudan OpenAI değil) | Kullanıcının tercihi. Türkiye'deki müşteriye anlatımı daha güçlü. KVKK çekincesi için §7. |
+| D2 | İki API route'u: `/api/transcribe` sonra `/api/analyze` | 90 saniyelik kör bekleme yerine dürüst ilerleme geri bildirimi; prompt ayarlarken yeniden kayıt yapmadan aynı transkript üzerinde çalışma imkânı. Takas: transkript tarayıcı belleğinden geçer — kabul edildi, hekimin kendi makinesi, diske yazılmıyor. |
+| D3 | Eksiklik kontrolü v0'da **katı** | Kontrol listesinde kapsanmayan her madde her zaman işaretlenir. LLM "bu vakayla ilgisiz" diye eleme yapmaz. Hekim araca güven kalibre ederken öngörülebilirlik akıllılıktan değerli. |
+| D4 | İki önem seviyesi: **`eksik`** ve **`belirsiz`** | `eksik` = hiç sorulmamış. `belirsiz` = var ama klinik olarak yetersiz. |
+| D5 | Düzenleme sonrası yeniden kontrol **manuel** ("Tekrar kontrol et" düğmesi) | Yazma durunca otomatik tetiklemekten ucuz ve sakin. |
+| D6 | Kontrol listesi maddeleri `tip: "içerik" \| "iletişim"` taşır; **v0 yalnızca `içerik` olanları değerlendirir** | İletişim maddeleri (kendini tanıt, hastayı rahatlat, sözünü kesme) ayrı bir ürün: hekim koçluğu. Transkriptten tespiti yanlış pozitife çok açık. Config'de dururlar, kapalı kalırlar; açmak kod değil config değişikliği. |
+| D7 | Parçalama (chunking) yok | 10 dakikalık muayene ≈ 5 MB WebM/Opus, dosya başına 25 MB sınırının çok altında. |
+| D8 | Not şablonu ve kontrol listesi tek dosyada: `src/config/anamnez.config.ts`, Türkçe ve yorumlu | Kullanıcı, zorunlu anamnez alanlarının ne olduğunu **koda dokunmadan** değiştirebilmeli. Tercih değil, zorunluluk. |
+| D9 | **Config tek şablon değil, şablon dizisi tutar; aktif şablon seçilebilir.** `prompts.ts` aktif şablonu parametre olarak alır; hiçbir başlık prompt metnine gömülmez. | Ürün yalnızca İSG değil, genel medical scribe olarak konumlandı (hastane ve muayenehane de hedefte). Teknik çekirdek aynı. v0'da içi dolu tek şablon olacak ve o İSG olacak; diğerleri boş duracak. Başlıklar prompt metnine gömülürse yeni dikey eklemek kod değişikliği gerektirir — bu D8'i de bozardı. |
+| D10 | Karanlık tema kapalı, yalnızca açık tema | Demo ve ekran görüntüsünde öngörülebilirlik. İleride açılabilir. |
+| D11 | Google fontları `latin-ext` altkümesiyle yükleniyor | Yalnızca `latin` bırakılırsa ğ, ş, ı, İ, ç, ö, ü yedek fontla çizilir ve Türkçe metin bozuk görünür. |
+
+### Ses kurulumu
+Tipik muayene **10 dakika**, mikrofon yaklaşık **1 metre** uzakta. Çalışır ama
+sınırda. Adım 3'te gerçek kurulumla test edilip transkript birlikte okunacak.
+Kalite kötüyse çözüm model değiştirmek değil, masaya USB konferans mikrofonu
+koymaktır.
+
+---
+
+## 6. Dosya haritası
+
+```
+clinical-mvp/
+  .gitignore              # .env* ilk commit'ten itibaren (satır 34)
+  .env.example            # yalnızca anahtar adları, değer yok      [VAR]
+  .env.local              # gerçek anahtarlar, commit edilmez       [YOK - kullanıcı oluşturacak]
+  CLAUDE.md               # bu dosya                                [VAR]
+  package.json
+  tsconfig.json
+  next.config.ts
+  postcss.config.mjs
+  src/
+    config/
+      anamnez.config.ts   # ★ KULLANICININ DÜZENLEDİĞİ TEK DOSYA    [Adım 2]
+                          #   şablon dizisi + aktif şablon + kontrol listesi
+    app/
+      layout.tsx          # tr dili, latin-ext font, başlık         [VAR]
+      globals.css         # Tailwind + tema                         [VAR]
+      page.tsx            # tek sayfa                               [VAR - yer tutucu]
+      api/
+        transcribe/route.ts   # ses -> transkript                   [Adım 4]
+        analyze/route.ts      # transkript -> not + eksikler        [Adım 5-6]
+    components/
+      Recorder.tsx        # kayıt/durdur, yükleme                   [Adım 3]
+      NoteEditor.tsx      # sol panel, düzenlenebilir               [Adım 5]
+      GapPanel.tsx        # sağ panel, işaretlenen maddeler         [Adım 6]
+      Disclaimer.tsx      # "taslak, hekim onayı gerekir"           [Adım 7]
+    lib/
+      stt.ts              # transcribe(audio) — değiştirme noktası  [Adım 4]
+      llm.ts              # generateNote(), checkCompleteness()     [Adım 5-6]
+      prompts.ts          # aktif şablondan prompt üretir           [Adım 5]
+      types.ts                                                      [Adım 4]
+```
+
+---
+
+## 7. Mevzuat ve güvenlik notları
+
+### KVKK — AB bölgesi sorunu çözmüyor
+KVKK md. 9'a göre yurt dışına aktarım, verinin ABD'ye mi AB'ye mi gittiğine
+bakmaz: **AB de yurt dışıdır.** Türkiye AB adequacy sistemine dahil değil ve
+KVKK Kurulu hiçbir ülke için yeterlilik kararı yayımlamadı. Gerçek hasta
+verisiyle çalışılacağı gün şunlardan biri gerekir:
+
+- Microsoft ile **standart sözleşme** imzalayıp 5 iş günü içinde Kurul'a bildirmek, veya
+- hasta başına **açık rıza** (arızi aktarım için uygundur, sürekli akış için değil)
+
+Sağlık verisi *özel nitelikli kişisel veridir* (KVKK md. 6). Sentetik veriyle
+test ederken bunların hiçbiri gerekmez; OSGB sözleşmesinden önce tamamlanmış
+olmalıdır.
+
+### Tıbbi cihaz sınırı
+"Şunu sormalıydınız" diyen araç klinik karar desteğine yaklaşır; AB MDR ve
+TİTCK kapsamında tıbbi cihaz sayılabilir. Dokümantasyon tamlığı aracı genelde
+daha düşük risk sınıfındadır. Çerçeve hem promptlarda hem arayüz metinlerinde
+doküman kalitesinde tutulur: "bu başlık notta eksik", asla "hasta X açısından
+değerlendirilmeli". Satıştan önce hukuk görüşü alınmalı.
+
+### Kimlik doğrulaması olmadan internete açılmaz
+Kimlik doğrulaması olmayan `/api/transcribe`, Azure anahtarı üzerinde açık bir
+faturadır. Yalnızca localhost. Uzaktan demo gerekirse tek paylaşılan parola
+eklenir; bu v0'ın dışladığı "giriş/hesap sistemi" değil, harcama korumasıdır.
+
+### Bağımlılık denetimi
+`npm audit --omit=dev`: **0 açık.** Kurulumdaki 5 yüksek uyarı yalnızca
+geliştirme bağımlılıklarında; çalışan uygulamaya girmiyorlar.
+
+---
+
+## 8. Adım planı
+
+| # | Adım | Kullanıcının doğrulaması | Durum |
+|---|---|---|---|
+| 1 | İskelet, `.gitignore`/`.env.example`, CLAUDE.md | `npm run dev` → yer tutucu sayfa | **Tamam** |
+| 2 | `anamnez.config.ts` — şablon dizisi ve kontrol listesi | Okuyup tıbbi ifadeleri düzeltir | Sırada |
+| 3 | Yalnızca kayıt arayüzü, backend yok | 10 sn kayıt, süre görünür, geri dinlenir | |
+| 4 | `stt.ts` + `/api/transcribe` | Türkçe konuşma → ekranda transkript | Azure bilgisi bekliyor |
+| 5 | `llm.ts` generateNote + `/api/analyze` | Sol panelde yapılandırılmış not | |
+| 6 | Eksiklik kontrolü + sağ panel | Gerekçeli eksikler listesi | |
+| 7 | Düzenle / kopyala / indir / tekrar kontrol / uyarı metinleri | Uçtan uca tam döngü | |
+| 8 | Gizlilik sıkılaştırma ve denetim | Kontrol listesi: geçici dosya yok, log yok, anahtar paketle gitmiyor | |
+
+---
+
+## 9. Açık konular
+
+- **Azure erişimi hazır değil.** Bölge ve model bilgisi adım 4'ten önce
+  verilecek. Adım 1 ve 2 bunu beklemiyor. AB bölgesinde `gpt-4o-transcribe`
+  her yerde yok, `whisper` daha yaygın; hangisinin deploy edilebildiği portalda
+  görülecek. Yalnızca `whisper` varsa Türkçe kalitesi biraz düşer ama çalışır.
+- **İSG maddelerinin kaynağı:** Ek-2 periyodik muayene formu yapısından taslak
+  çıkarılacak, hekim kurucu ortak üzerinden geçip düzeltecek. Adım 2'nin işi.
+- **Strateji belgesiyle mimari farkı:** `ISG_AI_Anamnez_Urun_Stratejisi_ve_Yol_Haritasi.pdf`
+  (Ağustos 2026, repo dışında, commit edilmiyor) farklı bir ürün tarif ediyor —
+  çalışanın muayene öncesi web formuna yazdığı metin ve adaptif takip soruları.
+  Bu v0 ise hekimin muayene sesini kaydettiği bir scribe. Belge sesi açıkça
+  erteliyor ("ilk versiyonda ses yerine yazılı input yeterli") ve V1 için auth +
+  veritabanı öngörüyor; ikisi de v0 kapsamı dışında. Çakışma kullanıcıya
+  bildirildi; v0 spesifikasyonu geçerli kabul edildi.
+- **Strateji belgesinden alınacak fikirler (henüz uygulanmadı):**
+  - *ACS (Anamnesis Completeness Score):* `ACS = (Σ wᵢ × Cᵢ / Σ wᵢ) × 100`,
+    C: mevcut=1, kısmi=0.5, eksik=0; ağırlıklar critical=5, important=3,
+    optional=1. Bizim `belirsiz` seviyesi tam olarak kısmi=0.5'e karşılık
+    geliyor. Adım 2'de kontrol listesi maddelerine ağırlık/öncelik alanı
+    eklenebilir; skorun v0 arayüzünde gösterilip gösterilmeyeceği kullanıcıya
+    sorulacak.
+  - *"Unknown" ile "negative" kesin ayrılmalı.* Hasta söylemediyse sistem
+    olumsuz varsaymamalı. Prompt kuralı olarak adım 5'te zorunlu kılınacak.
+  - *Halüsinasyon yasağı:* hastanın söylemediği bilgi nota eklenmemeli.
+  - *Provenance:* çıkarılan her alanın transkriptteki dayanağına
+    bağlanabilmesi. v0 kapsamı dışında, not edildi.
