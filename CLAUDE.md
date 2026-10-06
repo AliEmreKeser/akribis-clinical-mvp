@@ -96,8 +96,9 @@ koymaktır.
 
 ```
 clinical-mvp/
-  .gitignore              # .env* ilk commit'ten itibaren (satır 34)
+  .gitignore              # .env* ilk commit'ten itibaren; !.env.example istisnası
   .env.example            # yalnızca anahtar adları, değer yok      [VAR]
+  AGENTS.md               # next dev'in otomatik yazdığı dosya, silinmez
   .env.local              # gerçek anahtarlar, commit edilmez       [YOK - kullanıcı oluşturacak]
   CLAUDE.md               # bu dosya                                [VAR]
   package.json
@@ -155,6 +156,13 @@ değerlendirilmeli". Satıştan önce hukuk görüşü alınmalı.
 Kimlik doğrulaması olmayan `/api/transcribe`, Azure anahtarı üzerinde açık bir
 faturadır. Yalnızca localhost. Uzaktan demo gerekirse tek paylaşılan parola
 eklenir; bu v0'ın dışladığı "giriş/hesap sistemi" değil, harcama korumasıdır.
+
+### Next.js 16 sürüm notu
+`AGENTS.md` dosyasını `next dev` kendisi oluşturuyor ve siliniyorsa yeniden
+yazıyor; dokunulmuyor. İçeriği önemli bir uyarı taşıyor: Next.js 16 bir önceki
+sürümlere göre kırıcı değişiklikler içeriyor. Sonraki adımlarda (özellikle
+adım 4'teki dosya yükleme route'u) API'ler ezberden yazılmayacak,
+`node_modules/next/dist/docs/` içindeki ilgili rehber okunacak.
 
 ### Bağımlılık denetimi
 `npm audit --omit=dev`: **0 açık.** Kurulumdaki 5 yüksek uyarı yalnızca
