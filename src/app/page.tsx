@@ -1,9 +1,11 @@
+import Recorder from "@/components/Recorder";
+
 export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-16">
       <header className="flex flex-col gap-2">
         <p className="text-xs font-medium uppercase tracking-widest text-slate-500">
-          v0 — Adım 1 / 8
+          v0 — Adım 3 / 8
         </p>
         <h1 className="text-3xl font-semibold text-slate-900">
           Anamnez Taslağı
@@ -29,14 +31,13 @@ export default function Home() {
         </p>
       </section>
 
+      <Recorder />
+
       <section className="border border-slate-200 bg-white px-5 py-4">
-        <h2 className="text-sm font-semibold text-slate-900">
-          Kurulum doğrulandı
-        </h2>
+        <h2 className="text-sm font-semibold text-slate-900">Sıradaki adım</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Next.js, TypeScript ve Tailwind çalışıyor. Henüz kayıt arayüzü, API
-          çağrısı veya not üretimi yok — sıradaki adım anamnez şablonunun ve
-          kontrol listesinin yazılması.
+          Kayıt henüz hiçbir yere gönderilmiyor. Adım 4'te ses transkripsiyon
+          için backend'e yüklenecek.
         </p>
       </section>
     </main>

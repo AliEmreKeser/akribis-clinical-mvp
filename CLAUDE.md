@@ -3,8 +3,8 @@
 Bu dosya projenin tek hafızasıdır: mimari, dosya haritası ve alınan her karar
 burada tutulur. Her adımda güncellenir.
 
-**Durum: Adım 2 tamamlandı.** İskelet ve klinik yapılandırma hazır. Henüz kayıt
-arayüzü, API çağrısı veya not üretimi yok.
+**Durum: Adım 3 tamamlandı.** İskelet, klinik yapılandırma ve kayıt arayüzü
+hazır. Henüz API çağrısı veya not üretimi yok; ses hiçbir yere gönderilmiyor.
 
 ---
 
@@ -87,7 +87,7 @@ diye. LLM çağrıları için aynı ayrım (`src/lib/llm.ts`).
 | D4 | İki önem seviyesi: **`eksik`** ve **`belirsiz`** | `eksik` = hiç sorulmamış. `belirsiz` = var ama klinik olarak yetersiz. |
 | D5 | Düzenleme sonrası yeniden kontrol **manuel** ("Tekrar kontrol et" düğmesi) | Yazma durunca otomatik tetiklemekten ucuz ve sakin. |
 | D6 | Kontrol listesi maddeleri `tip: "içerik" \| "iletişim"` taşır; **v0 yalnızca `içerik` olanları değerlendirir** | İletişim maddeleri (kendini tanıt, hastayı rahatlat, sözünü kesme) ayrı bir ürün: hekim koçluğu. Transkriptten tespiti yanlış pozitife çok açık. Config'de dururlar, kapalı kalırlar; açmak kod değil config değişikliği. |
-| D7 | Parçalama (chunking) yok | 10 dakikalık muayene ≈ 5 MB WebM/Opus, dosya başına 25 MB sınırının çok altında. |
+| D7 | Parçalama (chunking) yok | **Ölçüldü (adım 3):** 48 kbit/s mono Opus ile 0,35 MB/dakika. 10 dakikalık muayene ≈ 3,5 MB; 25 MB dosya sınırına ~71 dakikada ulaşılır. İlk tahmin ölçmeden yapılmıştı ve tarayıcı varsayılan bit hızını hesaba katmıyordu; D17 bunu düzeltti. |
 | D8 | Not şablonu ve kontrol listesi tek dosyada: `src/config/anamnez.config.ts`, Türkçe ve yorumlu | Kullanıcı, zorunlu anamnez alanlarının ne olduğunu **koda dokunmadan** değiştirebilmeli. Tercih değil, zorunluluk. |
 | D9 | **Config tek şablon değil, şablon dizisi tutar; aktif şablon seçilebilir.** `prompts.ts` aktif şablonu parametre olarak alır; hiçbir başlık prompt metnine gömülmez. | Ürün yalnızca İSG değil, genel medical scribe olarak konumlandı (hastane ve muayenehane de hedefte). Teknik çekirdek aynı. v0'da içi dolu tek şablon olacak ve o İSG olacak; diğerleri boş duracak. Başlıklar prompt metnine gömülürse yeni dikey eklemek kod değişikliği gerektirir — bu D8'i de bozardı. |
 | D10 | Karanlık tema kapalı, yalnızca açık tema | Demo ve ekran görüntüsünde öngörülebilirlik. İleride açılabilir. |
@@ -97,6 +97,9 @@ diye. LLM çağrıları için aynı ayrım (`src/lib/llm.ts`).
 | D13 | **v0 yalnızca periyodik muayeneye kilitli.** Şablon adı "İSG — Periyodik Muayene". İşe giriş ve işe dönüş ileride ayrı şablon olacak, bu şablona madde eklenerek karşılanmayacak. | Şablon başta işe giriş ve periyodik muayeneyi birlikte adlandırıyordu ama kapsama metinleri periyodiği varsayıyordu: "bu işte ne kadar süredir çalıştığı", "önceki işler", "KKD düzenli kullanılıyor mu". İşe giriş muayenesinde çalışanın mevcut işte henüz deneyimi yoktur; odak işe uygunluk öncesi temel durum tespiti ve geçmiş maruziyet yüküdür. Aynı kapsama metinleri oraya uymaz, bu yüzden iki şablon ayrılır. D9'un şablon dizisi bunu zaten ücretsiz kılıyor. |
 | D14 | **Koşullu maddeler: `KontrolMaddesi.kosul` + `KOSULLAR`.** Bir madde yalnızca koşulu sağlandığında değerlendirilir. Koşulun sağlanıp sağlanmadığına **kod** karar verir; çıkarım adımı yalnızca olgu bildirir (`{ "yakinma-var": true }`). | Yakınması olmayan çalışanda hikâyenin dokuz alt maddesi her seferinde yanlış eksik üretiyordu — aracın ilk izlenimini bozan türden bir hata. Bunu LLM'in "bu madde bu vakayla ilgisiz" yargısıyla çözmek **D3'ü bozardı**: model sessizce madde elemeye başlar ve katılık kaybolur. Ayrım şu: model *çıkarım* yapar (yakınma var mı), kural motoru *karar* verir (hangi madde değerlendirilir). Aynı mekanizmayla kapsama metinlerine gömülü iki örtük koşul da temizlendi — lokalizasyondaki "ağrı dışı yakınmalarda kapsanamaz" ve biyolojik maruziyetteki "işin niteliği gerektiriyorsa" artık `bolgesel-yakinma` ve `biyolojik-riskli-is` koşulları. Örtük koşul kötüydü çünkü hem denetlenemiyordu hem de kapsama metnini iki işi birden yapmaya zorluyordu. **Bilinmeyen koşul maddeyi elemez:** durum bildirilmemişse madde değerlendirilir, çünkü fazladan sorulmuş bir madde görünür ve zararsızdır, gizlenmiş bir eksik değildir. |
 | D15 | Ağırlık maddede elle yazılmıyor, `maddeAgirligi()` ile `VARSAYILAN_AGIRLIKLAR` haritasından türetiliyor | Ağırlık hem haritada hem her maddede yazılıydı; iki kaynak zamanla ayrışır. Tek kaynak haritadır. Madde bazlı istisna gerekirse `agirlik?: number` alanı tek satırla geri eklenebilir. |
+
+| D16 | ESLint `react/no-unescaped-entities` kapalı | Arayüz metinleri Türkçe ve kesme işareti çok sık geçiyor ("Adım 4'te", "API'ye"). Kural her birini `&apos;` yazmayı istiyor, bu da kaynağı okunmaz hale getiriyor. Kuralın güvenlikle ilgisi yok; React metni zaten kaçışlıyor. |
+| D17 | Kayıt **48 kbit/s mono** (`audioBitsPerSecond`, `channelCount: 1`) | Tarayıcı varsayılanı ~128 kbit/s stereo: 10 dakikalık muayene 15 MB'a yaklaşıyor ve 25 MB sınırına gereksiz yanaşıyordu. Opus konuşmada bu hızda tasarruflu; 48 kbit/s mono net konuşma verir. Ölçülen sonuç 0,35 MB/dakika — on kat değil ama dört kat rahatlama ve chunking gereksizliğini (D7) sağlam zemine oturtuyor. Kaliteden şüphe olursa `SES_BIT_HIZI` tek sayıyla yükseltilir. |
 
 ### Ses kurulumu
 Tipik muayene **10 dakika**, mikrofon yaklaşık **1 metre** uzakta. Çalışır ama
@@ -133,7 +136,8 @@ clinical-mvp/
         transcribe/route.ts   # ses -> transkript                   [Adım 4]
         analyze/route.ts      # transkript -> not + eksikler        [Adım 5-6]
     components/
-      Recorder.tsx        # kayıt/durdur, yükleme                   [Adım 3]
+      Recorder.tsx        # kayıt/durdur, süre, geri dinleme        [VAR]
+                          #   yükleme adım 4'te eklenecek
       NoteEditor.tsx      # sol panel, düzenlenebilir               [Adım 5]
       GapPanel.tsx        # sağ panel, işaretlenen maddeler         [Adım 6]
       Disclaimer.tsx      # "taslak, hekim onayı gerekir"           [Adım 7]
@@ -192,8 +196,8 @@ geliştirme bağımlılıklarında; çalışan uygulamaya girmiyorlar.
 |---|---|---|---|
 | 1 | İskelet, `.gitignore`/`.env.example`, CLAUDE.md | `npm run dev` → yer tutucu sayfa | **Tamam** |
 | 2 | `anamnez.config.ts` — şablon dizisi ve kontrol listesi | Okuyup tıbbi ifadeleri düzeltir | **Tamam — hekim incelemesi bekliyor** |
-| 3 | Yalnızca kayıt arayüzü, backend yok | 10 sn kayıt, süre görünür, geri dinlenir | Sırada |
-| 4 | `stt.ts` + `/api/transcribe` | Türkçe konuşma → ekranda transkript | Azure bilgisi bekliyor |
+| 3 | Yalnızca kayıt arayüzü, backend yok | 10 sn kayıt, süre görünür, geri dinlenir | **Tamam** |
+| 4 | `stt.ts` + `/api/transcribe` | Türkçe konuşma → ekranda transkript | **Sırada** — Azure bilgisi bekliyor |
 | 5 | `llm.ts` generateNote + `/api/analyze` | Sol panelde yapılandırılmış not | |
 | 6 | Eksiklik kontrolü + sağ panel | Gerekçeli eksikler listesi; ayrıca 5. kuralın elle kontrolü (sorulmayan başlık olumsuza dönüşmüyor) | |
 | 7 | Düzenle / kopyala / indir / tekrar kontrol / uyarı metinleri | Uçtan uca tam döngü | |
