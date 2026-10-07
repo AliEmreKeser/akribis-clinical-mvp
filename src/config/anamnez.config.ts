@@ -9,9 +9,8 @@
  * ---------------------------------------------------------------------------
  * BU TURDA NEYE BAKIN
  *
- * Bu turda AĞIRLIKLARA BAKMAYIN. Her maddeye önceliğine göre varsayılan bir
- * sayı konuldu (kritik=5, önemli=3, opsiyonel=1) ve bu sayılar v0 arayüzünde
- * hiçbir yerde kullanılmıyor. İnceleme dikkatiniz iki şeye gitsin:
+ * Ağırlıklar artık elle yazılmıyor, maddenin önceliğinden türetiliyor
+ * (VARSAYILAN_AGIRLIKLAR). Bakmanız gereken iki şey var:
  *
  *   1. MADDE ETİKETLERİ  — "baslik" alanları. Doğru şeyi mi soruyoruz?
  *                           Eksik madde var mı? Fazlalık var mı?
@@ -57,6 +56,67 @@ export type MaddeTipi =
 /** Maddenin klinik önemi. Ağırlık bundan türetilir. */
 export type MaddeOnceligi = "kritik" | "önemli" | "opsiyonel";
 
+/* ---------------------------------------------------------------------------
+ * KOŞULLAR
+ * ---------------------------------------------------------------------------
+ * Bazı maddeler her görüşmede anlamlı değildir. Yakınması olmayan bir
+ * çalışanda "yakınmanın şiddeti" sorulmamış olabilir ve bu bir eksik değildir.
+ *
+ * Böyle maddelere bir koşul bağlanır. Koşulun sağlanıp sağlanmadığına
+ * KOD karar verir, yapay zekâ değil. Çıkarım adımı yalnızca bir olgu
+ * bildirir ("çalışan yakınma tanımladı: evet/hayır"); hangi maddenin
+ * değerlendirileceğine kurallar karar verir. Böylece eksiklik kontrolü katı
+ * kalır: model "bu madde bu vakayla ilgisiz" diye kendi başına madde eleyemez.
+ *
+ * Yeni koşul eklemek isterseniz: aşağıya bir KosulTanimi ekleyin, sonra ilgili
+ * maddelere "kosul" alanını yazın. Var olmayan bir koşul kimliği yazarsanız
+ * uygulama açılışta anlaşılır bir hata verir.
+ * ------------------------------------------------------------------------- */
+
+export interface KosulTanimi {
+  id: string;
+  /** İnsan için açıklama. */
+  aciklama: string;
+  /**
+   * Çıkarım adımına verilecek tespit kuralı. Ne zaman "evet", ne zaman
+   * "hayır" olduğunu olabildiğince somut anlatın.
+   */
+  tespitKurali: string;
+}
+
+export const KOSULLAR: KosulTanimi[] = [
+  {
+    id: "yakinma-var",
+    aciklama: "Çalışan aktif bir sağlık yakınması tanımladı mı?",
+    tespitKurali:
+      "Çalışan görüşmede en az bir aktif yakınma dile getirdiyse EVET. " +
+      "'Şikayetim yok' dediyse veya görüşmede hiç yakınma geçmediyse HAYIR. " +
+      "Geçmişte yaşanıp şu anda sürmeyen bir rahatsızlık tek başına EVET " +
+      "saydırmaz.",
+  },
+  {
+    id: "bolgesel-yakinma",
+    aciklama:
+      "Yakınma vücutta belirli bir bölgeye yerleştirilebilir türden mi? " +
+      "(Lokalizasyon ve yayılım yalnızca bu durumda anlamlıdır.)",
+    tespitKurali:
+      "Ağrı, şişlik, kızarıklık, uyuşma, kısıtlılık gibi bir bölgeye " +
+      "bağlanabilen yakınmalarda EVET. Halsizlik, baş dönmesi, çarpıntı, " +
+      "ateş, uyku bozukluğu gibi yaygın veya sistemik yakınmalarda HAYIR. " +
+      "Aktif yakınma yoksa HAYIR.",
+  },
+  {
+    id: "biyolojik-riskli-is",
+    aciklama:
+      "İşin niteliği biyolojik etkenlere maruziyet içeriyor mu?",
+    tespitKurali:
+      "Sağlık hizmeti, laboratuvar, atık ve kanalizasyon işleri, hayvancılık " +
+      "ve veterinerlik, gıda üretimi, temizlik, tarım gibi işlerde EVET. " +
+      "Büro, imalat, inşaat, lojistik gibi işlerde, görüşmede biyolojik bir " +
+      "etken açıkça geçmediyse HAYIR.",
+  },
+];
+
 export interface KontrolMaddesi {
   /** Kodun içeride kullandığı sabit kimlik. Türkçe karakter ve boşluk yok. */
   id: string;
@@ -65,14 +125,19 @@ export interface KontrolMaddesi {
   tip: MaddeTipi;
   oncelik: MaddeOnceligi;
   /**
-   * Skor hesabı için ağırlık. BU TURDA BAKMAYIN — v0 arayüzünde
-   * kullanılmıyor, varsayılan değerlerle duruyor.
+   * Varsa, bu madde yalnızca koşul sağlandığında değerlendirilir.
+   * KOSULLAR listesindeki bir "id" olmalı. Yazılmazsa madde her görüşmede
+   * değerlendirilir.
    */
-  agirlik: number;
+  kosul?: string;
   /**
    * Bu madde ne zaman "yeterince kapsanmış" sayılır? Eksiklik kontrolü bu
    * metne göre karar verir. Ne kadar somut yazarsanız sonuç o kadar
    * tutarlı olur.
+   *
+   * Buraya "şu durumda bu madde aranmaz" türü bir koşul YAZMAYIN; onun yeri
+   * yukarıdaki "kosul" alanıdır. Kapsama metni yalnızca kapsamanın ölçüsünü
+   * anlatır.
    */
   kapsama: string;
 }
@@ -96,7 +161,8 @@ export interface AnamnezSablonu {
 }
 
 /* ---------------------------------------------------------------------------
- * ÖNCELİK -> VARSAYILAN AĞIRLIK
+ * ÖNCELİK -> AĞIRLIK
+ * Ağırlığın tek kaynağı burasıdır. Maddelerde ayrıca yazılmaz.
  * Bu turda dokunmayın.
  * ------------------------------------------------------------------------- */
 export const VARSAYILAN_AGIRLIKLAR: Record<MaddeOnceligi, number> = {
@@ -104,6 +170,11 @@ export const VARSAYILAN_AGIRLIKLAR: Record<MaddeOnceligi, number> = {
   önemli: 3,
   opsiyonel: 1,
 };
+
+/** Bir maddenin ağırlığı. Önceliğinden türetilir. */
+export function maddeAgirligi(madde: KontrolMaddesi): number {
+  return VARSAYILAN_AGIRLIKLAR[madde.oncelik];
+}
 
 /* ---------------------------------------------------------------------------
  * EKSİKLİK ETİKETLERİ
@@ -122,24 +193,33 @@ export const EKSIKLIK_ETIKETLERI = {
 } as const;
 
 /* ===========================================================================
- * ŞABLON 1 — İSG PERİYODİK / İŞE GİRİŞ MUAYENESİ        [v0'da aktif olan]
+ * ŞABLON 1 — İSG PERİYODİK MUAYENE                      [v0'da aktif olan]
+ * ---------------------------------------------------------------------------
+ * v0 yalnızca PERİYODİK muayeneye kilitlidir. Kapsama metinleri çalışanın bu
+ * işte bir süredir çalışıyor olduğunu varsayar ("bu işte ne kadar süredir",
+ * "önceki işler", "KKD düzenli kullanılıyor mu").
+ *
+ * İŞE GİRİŞ MUAYENESİ AYRI BİR ŞABLON OLACAK. Orada odak farklıdır: işe
+ * uygunluk öncesi temel durum tespiti, geçmiş maruziyet yükü, mevcut işte
+ * henüz bir deneyim yok. Aynı kapsama metinleri oraya uymaz; bu yüzden
+ * şablon bölünecek, bu şablona işe giriş maddesi eklenmeyecek.
  * =========================================================================== */
 const isgPeriyodik: AnamnezSablonu = {
   id: "isg-periyodik",
-  ad: "İSG — İşe Giriş / Periyodik Muayene",
+  ad: "İSG — Periyodik Muayene",
   aciklama:
-    "İşyeri hekiminin işe giriş veya periyodik muayenede aldığı anamnez. " +
-    "Meslek öyküsü ve işyeri maruziyetleri bu şablonun ağırlık merkezidir.",
+    "İşyeri hekiminin periyodik muayenede aldığı anamnez. Meslek öyküsü ve " +
+    "işyeri maruziyetleri bu şablonun ağırlık merkezidir. İşe giriş ve işe " +
+    "dönüş muayeneleri kapsam dışıdır; ileride ayrı şablon olacaklar.",
 
   notBolumleri: [
     {
       id: "basvuru",
       baslik: "Başvuru Bilgisi",
       aciklama:
-        "Muayene türü (işe giriş / periyodik / işe dönüş), yaş, cinsiyet, " +
-        "mevcut görev ve bu görevdeki çalışma süresi. İsim, TC kimlik " +
-        "numarası veya doğum tarihi YAZILMAZ; konuşmada geçse bile nota " +
-        "alınmaz.",
+        "Periyodik muayene. Yaş, cinsiyet, mevcut görev ve bu görevdeki " +
+        "çalışma süresi. İsim, TC kimlik numarası veya doğum tarihi " +
+        "YAZILMAZ; konuşmada geçse bile nota alınmaz.",
     },
     {
       id: "sikayet",
@@ -154,7 +234,8 @@ const isgPeriyodik: AnamnezSablonu = {
       aciklama:
         "Yakınmanın öyküsü: ne zaman başladı, ne kadar sürüyor, nerede, " +
         "yayılıyor mu, nasıl bir ağrı/his, şiddeti, eşlik eden belirtiler, " +
-        "hangi bağlamda ortaya çıkıyor, neyle artıyor, neyle azalıyor.",
+        "hangi bağlamda ortaya çıkıyor, neyle artıyor, neyle azalıyor. " +
+        "Aktif yakınma yoksa bu bölüm boş bırakılır.",
     },
     {
       id: "ozgecmis",
@@ -226,23 +307,27 @@ const isgPeriyodik: AnamnezSablonu = {
   ],
 
   kontrolListesi: [
-    /* --- Şikayet ve hikâye ------------------------------------------------ */
+    /* --- Şikayet ---------------------------------------------------------- */
     {
       id: "sikayet",
       baslik: "Şikayet",
       tip: "içerik",
       oncelik: "kritik",
-      agirlik: 5,
       kapsama:
         "Çalışanın ana yakınması belirtilmiş olmalı. 'Yakınması yok' ifadesi " +
         "de geçerli bir kapsamadır; hiç sorulmamış olması değildir.",
     },
+
+    /* --- Hikâye ----------------------------------------------------------
+     * Tamamı yakınma varlığına bağlı. Yakınması olmayan çalışanda bu
+     * maddeler hiç değerlendirilmez.
+     * -------------------------------------------------------------------- */
     {
       id: "hikaye-baslangic",
       baslik: "Yakınmanın başlangıcı",
       tip: "içerik",
       oncelik: "kritik",
-      agirlik: 5,
+      kosul: "yakinma-var",
       kapsama:
         "Yakınmanın ne zaman başladığı. 'Uzun zamandır' yetersizdir; " +
         "yaklaşık bir zaman aralığı gerekir.",
@@ -252,7 +337,7 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Süre ve seyir",
       tip: "içerik",
       oncelik: "kritik",
-      agirlik: 5,
+      kosul: "yakinma-var",
       kapsama:
         "Yakınmanın ne kadar sürdüğü ve sürekli mi aralıklı mı olduğu, " +
         "artıyor mu azalıyor mu.",
@@ -262,17 +347,15 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Lokalizasyon",
       tip: "içerik",
       oncelik: "önemli",
-      agirlik: 3,
-      kapsama:
-        "Yakınmanın vücutta nerede olduğu. Ağrı dışı yakınmalarda (örneğin " +
-        "baş dönmesi) bu madde doğal olarak kapsanamaz.",
+      kosul: "bolgesel-yakinma",
+      kapsama: "Yakınmanın vücutta nerede olduğu belirtilmiş olmalı.",
     },
     {
       id: "hikaye-yayilim",
       baslik: "Yayılım",
       tip: "içerik",
       oncelik: "opsiyonel",
-      agirlik: 1,
+      kosul: "bolgesel-yakinma",
       kapsama: "Yakınmanın başka bir bölgeye yayılıp yayılmadığı.",
     },
     {
@@ -280,7 +363,7 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Karakter",
       tip: "içerik",
       oncelik: "önemli",
-      agirlik: 3,
+      kosul: "yakinma-var",
       kapsama:
         "Yakınmanın niteliği: batıcı, baskı tarzında, yanıcı, zonklayıcı gibi.",
     },
@@ -289,7 +372,7 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Şiddet",
       tip: "içerik",
       oncelik: "önemli",
-      agirlik: 3,
+      kosul: "yakinma-var",
       kapsama:
         "Şiddet derecesi. Sayısal skala şart değil; 'işimi aksatacak kadar' " +
         "gibi işlevsel bir tarif de yeterlidir.",
@@ -299,7 +382,7 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Eşlik eden belirtiler",
       tip: "içerik",
       oncelik: "önemli",
-      agirlik: 3,
+      kosul: "yakinma-var",
       kapsama:
         "Yakınmaya eşlik eden diğer belirtiler sorulmuş olmalı (bulantı, " +
         "ateş, nefes darlığı gibi).",
@@ -309,7 +392,7 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Bağlam",
       tip: "içerik",
       oncelik: "opsiyonel",
-      agirlik: 1,
+      kosul: "yakinma-var",
       kapsama:
         "Yakınmanın hangi durumda ortaya çıktığı: iş sırasında mı, vardiya " +
         "sonrası mı, istirahatte mi.",
@@ -319,7 +402,7 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Artıran / azaltan faktörler",
       tip: "içerik",
       oncelik: "önemli",
-      agirlik: 3,
+      kosul: "yakinma-var",
       kapsama:
         "Neyin arttırdığı ve neyin azalttığı. İSG'de kritik bir ipucu: " +
         "yakınma işte artıp izinde geçiyorsa bu açıkça not edilmelidir.",
@@ -331,7 +414,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Özgeçmiş",
       tip: "içerik",
       oncelik: "kritik",
-      agirlik: 5,
       kapsama:
         "Geçirilmiş hastalık, ameliyat veya kronik tanı sorulmuş olmalı.",
     },
@@ -340,7 +422,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Geçirilmiş iş kazası / meslek hastalığı",
       tip: "içerik",
       oncelik: "kritik",
-      agirlik: 5,
       kapsama:
         "Daha önce iş kazası geçirip geçirmediği ve tanı almış meslek " +
         "hastalığı olup olmadığı ayrıca sorulmuş olmalı. Genel özgeçmiş " +
@@ -351,7 +432,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Soygeçmiş",
       tip: "içerik",
       oncelik: "opsiyonel",
-      agirlik: 1,
       kapsama: "Ailede bilinen kronik hastalık sorulmuş olmalı.",
     },
     {
@@ -359,7 +439,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Sigara",
       tip: "içerik",
       oncelik: "kritik",
-      agirlik: 5,
       kapsama:
         "İçip içmediği. İçiyorsa miktar ve süre (paket-yıl hesaplanabilecek " +
         "kadar) olmalı. Yalnızca 'içiyor' belirsiz sayılır. Solunumsal " +
@@ -370,7 +449,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Alkol ve madde",
       tip: "içerik",
       oncelik: "önemli",
-      agirlik: 3,
       kapsama: "Alkol ve madde kullanımı sorulmuş olmalı.",
     },
     {
@@ -378,7 +456,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Kullandığı ilaçlar",
       tip: "içerik",
       oncelik: "kritik",
-      agirlik: 5,
       kapsama:
         "Düzenli kullandığı ilaçlar sorulmuş olmalı. 'İlaç kullanmıyor' " +
         "geçerli kapsamadır.",
@@ -388,7 +465,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Alerji",
       tip: "içerik",
       oncelik: "kritik",
-      agirlik: 5,
       kapsama:
         "Bilinen alerji sorulmuş olmalı. İlaç sorusuyla birlikte sorulmuş " +
         "olması yeterlidir, ayrı cümle şart değil.",
@@ -398,7 +474,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Sistem sorgusu",
       tip: "içerik",
       oncelik: "önemli",
-      agirlik: 3,
       kapsama:
         "Ana yakınmanın dışında en az bir sistem taranmış olmalı. İşyerindeki " +
         "maruziyetle ilgili sistem mutlaka sorgulanmış olmalı (gürültüde " +
@@ -411,7 +486,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Mevcut iş ve görev tanımı",
       tip: "içerik",
       oncelik: "kritik",
-      agirlik: 5,
       kapsama:
         "Fiilen ne iş yaptığı. Unvan tek başına yetersizdir: 'operatör' " +
         "belirsiz, 'CNC tezgâhında talaşlı imalat' kapsanmış sayılır.",
@@ -421,7 +495,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Çalışma süresi ve düzeni",
       tip: "içerik",
       oncelik: "önemli",
-      agirlik: 3,
       kapsama:
         "Bu işte ne kadar süredir çalıştığı, günlük/haftalık süre ve vardiya " +
         "düzeni.",
@@ -431,7 +504,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Önceki işler",
       tip: "içerik",
       oncelik: "kritik",
-      agirlik: 5,
       kapsama:
         "Daha önce çalıştığı işler ve süreleri sorulmuş olmalı. Meslek " +
         "hastalıklarında latent dönem yıllarca sürebildiği için mevcut iş " +
@@ -444,7 +516,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Fiziksel maruziyet",
       tip: "içerik",
       oncelik: "kritik",
-      agirlik: 5,
       kapsama:
         "Gürültü, titreşim, sıcak/soğuk ortam, radyasyon sorulmuş olmalı. " +
         "Varsa süre ve yoğunluk.",
@@ -454,7 +525,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Kimyasal maruziyet",
       tip: "içerik",
       oncelik: "kritik",
-      agirlik: 5,
       kapsama:
         "Toz, gaz, buhar, çözücü, ağır metal sorulmuş olmalı. Mümkünse " +
         "maddenin adı.",
@@ -464,17 +534,16 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Biyolojik maruziyet",
       tip: "içerik",
       oncelik: "önemli",
-      agirlik: 3,
+      kosul: "biyolojik-riskli-is",
       kapsama:
-        "İşin niteliği gerektiriyorsa biyolojik etkenlere maruziyet " +
-        "sorulmuş olmalı.",
+        "Biyolojik etkenlere maruziyet sorulmuş olmalı; mümkünse etkenin " +
+        "türü ve korunma yöntemi.",
     },
     {
       id: "maruziyet-ergonomik",
       baslik: "Ergonomik zorlanma",
       tip: "içerik",
       oncelik: "önemli",
-      agirlik: 3,
       kapsama:
         "Tekrarlayan hareket, ağır kaldırma, zorlayıcı duruş, uzun süre ayakta " +
         "veya oturarak çalışma sorulmuş olmalı.",
@@ -484,7 +553,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "KKD kullanımı",
       tip: "içerik",
       oncelik: "kritik",
-      agirlik: 5,
       kapsama:
         "Hangi koruyucu donanımın verildiği ve düzenli kullanılıp " +
         "kullanılmadığı. 'KKD veriliyor' tek başına belirsizdir; fiilen " +
@@ -501,7 +569,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Hekim kendini tanıttı",
       tip: "iletişim",
       oncelik: "önemli",
-      agirlik: 3,
       kapsama: "Hekim adını ve rolünü söylemiş olmalı.",
     },
     {
@@ -509,7 +576,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Açık uçlu soruyla başlandı",
       tip: "iletişim",
       oncelik: "önemli",
-      agirlik: 3,
       kapsama:
         "Görüşme 'anlatın' tarzı açık uçlu bir soruyla açılmış olmalı.",
     },
@@ -518,7 +584,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Sözü kesilmeden dinlendi",
       tip: "iletişim",
       oncelik: "önemli",
-      agirlik: 3,
       kapsama: "Çalışana ilk anlatımını tamamlama fırsatı verilmiş olmalı.",
     },
     {
@@ -526,7 +591,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Anlaşılır dil kullanıldı",
       tip: "iletişim",
       oncelik: "opsiyonel",
-      agirlik: 1,
       kapsama: "Tıbbi terimler açıklanmadan bırakılmamış olmalı.",
     },
     {
@@ -534,7 +598,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Toplanan bilgi özetlendi",
       tip: "iletişim",
       oncelik: "opsiyonel",
-      agirlik: 1,
       kapsama: "Hekim anladıklarını çalışana geri özetlemiş olmalı.",
     },
     {
@@ -542,7 +605,6 @@ const isgPeriyodik: AnamnezSablonu = {
       baslik: "Eklemek istediği soruldu",
       tip: "iletişim",
       oncelik: "opsiyonel",
-      agirlik: 1,
       kapsama:
         "Görüşme kapanırken çalışana eklemek istediği bir şey olup olmadığı " +
         "sorulmuş olmalı.",
@@ -613,12 +675,42 @@ export function aktifSablon(): AnamnezSablonu {
     );
   }
 
+  const bilinenKosullar = new Set(KOSULLAR.map((k) => k.id));
+  const tanimsiz = sablon.kontrolListesi.filter(
+    (m) => m.kosul !== undefined && !bilinenKosullar.has(m.kosul),
+  );
+  if (tanimsiz.length > 0) {
+    throw new Error(
+      `anamnez.config.ts: tanımsız koşul kullanan maddeler var: ` +
+        tanimsiz.map((m) => `${m.id} -> "${m.kosul}"`).join(", ") +
+        `. Tanımlı koşullar: ${[...bilinenKosullar].join(", ")}`,
+    );
+  }
+
   return sablon;
 }
 
-/** v0'da değerlendirilen maddeler: yalnızca "içerik" tipinde olanlar. */
+/** Şablondaki tüm içerik maddeleri, koşullara bakılmaksızın. */
+export function icerikMaddeleri(sablon: AnamnezSablonu): KontrolMaddesi[] {
+  return sablon.kontrolListesi.filter((m) => m.tip === "içerik");
+}
+
+/**
+ * Bu görüşmede DEĞERLENDİRİLECEK maddeler.
+ *
+ * Kararı bu fonksiyon verir, yapay zekâ değil. "durum", çıkarım adımının
+ * bildirdiği olgulardır: { "yakinma-var": true, ... }
+ *
+ * Bir koşulun durumu bildirilmemişse madde DEĞERLENDİRİLİR. Sebep: bilinmeyen
+ * bir koşul yüzünden maddeyi sessizce atlamak, gerçek bir eksiği gizler.
+ * Fazladan sorulmuş bir madde görünür ve zararsızdır; gizlenmiş bir eksik
+ * değildir.
+ */
 export function degerlendirilecekMaddeler(
   sablon: AnamnezSablonu,
+  durum: Record<string, boolean> = {},
 ): KontrolMaddesi[] {
-  return sablon.kontrolListesi.filter((m) => m.tip === "içerik");
+  return icerikMaddeleri(sablon).filter(
+    (m) => m.kosul === undefined || durum[m.kosul] !== false,
+  );
 }

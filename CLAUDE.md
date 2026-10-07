@@ -92,7 +92,11 @@ diye. LLM çağrıları için aynı ayrım (`src/lib/llm.ts`).
 | D9 | **Config tek şablon değil, şablon dizisi tutar; aktif şablon seçilebilir.** `prompts.ts` aktif şablonu parametre olarak alır; hiçbir başlık prompt metnine gömülmez. | Ürün yalnızca İSG değil, genel medical scribe olarak konumlandı (hastane ve muayenehane de hedefte). Teknik çekirdek aynı. v0'da içi dolu tek şablon olacak ve o İSG olacak; diğerleri boş duracak. Başlıklar prompt metnine gömülürse yeni dikey eklemek kod değişikliği gerektirir — bu D8'i de bozardı. |
 | D10 | Karanlık tema kapalı, yalnızca açık tema | Demo ve ekran görüntüsünde öngörülebilirlik. İleride açılabilir. |
 | D11 | Google fontları `latin-ext` altkümesiyle yükleniyor | Yalnızca `latin` bırakılırsa ğ, ş, ı, İ, ç, ö, ü yedek fontla çizilir ve Türkçe metin bozuk görünür. |
-| D12 | **ACS skoru v0 arayüzünde gösterilmez.** Ağırlık alanı config'de var, her maddede önceliğinden türeyen varsayılan değerde duruyor, hiçbir yerde hesaplanmıyor. | Tek bir yüzde, aracı dokümantasyon yardımcısından hekim değerlendirmesine çevirir. İstemediğimiz yer burası, iki sebeple: (1) **güven** — hekim listeyi okuyup kendi yargısını kurarken "%73" dikkati gerçek eksiklerden çeker ve ağırlıklar klinik validasyondan geçmeden o sayı uydurmadır; (2) **tıbbi cihaz sınırı** — hekimin performansını puanlayan bir çıktı, doküman tamlığı aracı olmaktan uzaklaşıp değerlendirme aracına yaklaşır. Skoru sonradan açmak config ve arayüz işidir, veri modeli hazır bekliyor. |
+| D12 | **ACS skoru v0 arayüzünde gösterilmez.** Ağırlık `maddeAgirligi()` ile önceliğinden türetiliyor, hiçbir yerde hesaplanmıyor. | Tek bir yüzde, aracı dokümantasyon yardımcısından hekim değerlendirmesine çevirir. İstemediğimiz yer burası, iki sebeple: (1) **güven** — hekim listeyi okuyup kendi yargısını kurarken "%73" dikkati gerçek eksiklerden çeker ve ağırlıklar klinik validasyondan geçmeden o sayı uydurmadır; (2) **tıbbi cihaz sınırı** — hekimin performansını puanlayan bir çıktı, doküman tamlığı aracı olmaktan uzaklaşıp değerlendirme aracına yaklaşır. Skoru sonradan açmak config ve arayüz işidir, veri modeli hazır bekliyor. |
+
+| D13 | **v0 yalnızca periyodik muayeneye kilitli.** Şablon adı "İSG — Periyodik Muayene". İşe giriş ve işe dönüş ileride ayrı şablon olacak, bu şablona madde eklenerek karşılanmayacak. | Şablon başta işe giriş ve periyodik muayeneyi birlikte adlandırıyordu ama kapsama metinleri periyodiği varsayıyordu: "bu işte ne kadar süredir çalıştığı", "önceki işler", "KKD düzenli kullanılıyor mu". İşe giriş muayenesinde çalışanın mevcut işte henüz deneyimi yoktur; odak işe uygunluk öncesi temel durum tespiti ve geçmiş maruziyet yüküdür. Aynı kapsama metinleri oraya uymaz, bu yüzden iki şablon ayrılır. D9'un şablon dizisi bunu zaten ücretsiz kılıyor. |
+| D14 | **Koşullu maddeler: `KontrolMaddesi.kosul` + `KOSULLAR`.** Bir madde yalnızca koşulu sağlandığında değerlendirilir. Koşulun sağlanıp sağlanmadığına **kod** karar verir; çıkarım adımı yalnızca olgu bildirir (`{ "yakinma-var": true }`). | Yakınması olmayan çalışanda hikâyenin dokuz alt maddesi her seferinde yanlış eksik üretiyordu — aracın ilk izlenimini bozan türden bir hata. Bunu LLM'in "bu madde bu vakayla ilgisiz" yargısıyla çözmek **D3'ü bozardı**: model sessizce madde elemeye başlar ve katılık kaybolur. Ayrım şu: model *çıkarım* yapar (yakınma var mı), kural motoru *karar* verir (hangi madde değerlendirilir). Aynı mekanizmayla kapsama metinlerine gömülü iki örtük koşul da temizlendi — lokalizasyondaki "ağrı dışı yakınmalarda kapsanamaz" ve biyolojik maruziyetteki "işin niteliği gerektiriyorsa" artık `bolgesel-yakinma` ve `biyolojik-riskli-is` koşulları. Örtük koşul kötüydü çünkü hem denetlenemiyordu hem de kapsama metnini iki işi birden yapmaya zorluyordu. **Bilinmeyen koşul maddeyi elemez:** durum bildirilmemişse madde değerlendirilir, çünkü fazladan sorulmuş bir madde görünür ve zararsızdır, gizlenmiş bir eksik değildir. |
+| D15 | Ağırlık maddede elle yazılmıyor, `maddeAgirligi()` ile `VARSAYILAN_AGIRLIKLAR` haritasından türetiliyor | Ağırlık hem haritada hem her maddede yazılıydı; iki kaynak zamanla ayrışır. Tek kaynak haritadır. Madde bazlı istisna gerekirse `agirlik?: number` alanı tek satırla geri eklenebilir. |
 
 ### Ses kurulumu
 Tipik muayene **10 dakika**, mikrofon yaklaşık **1 metre** uzakta. Çalışır ama
@@ -118,8 +122,9 @@ clinical-mvp/
   src/
     config/
       anamnez.config.ts   # ★ KULLANICININ DÜZENLEDİĞİ TEK DOSYA    [VAR]
-                          #   3 şablon (İSG dolu, 2'si boş), aktif
-                          #   şablon seçimi, 32 maddelik kontrol listesi
+                          #   3 şablon (İSG periyodik dolu, 2'si boş),
+                          #   aktif şablon seçimi, 3 koşul tanımı,
+                          #   32 maddelik kontrol listesi
     app/
       layout.tsx          # tr dili, latin-ext font, başlık         [VAR]
       globals.css         # Tailwind + tema                         [VAR]
