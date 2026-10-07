@@ -43,7 +43,11 @@ function sureyiYaz(saniye: number): string {
 }
 
 function boyutuYaz(bayt: number): string {
-  return `${(bayt / 1024 / 1024).toFixed(1)} MB`;
+  // Kısa kayıtlarda "0,0 MB" anlamsız görünüyor; 1 MB altında KB yazılır.
+  // Ondalık ayracı Türkçe biçimde (virgül).
+  const mb = bayt / 1024 / 1024;
+  if (mb < 1) return `${Math.round(bayt / 1024).toLocaleString("tr-TR")} KB`;
+  return `${mb.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} MB`;
 }
 
 export default function Recorder() {
