@@ -3,8 +3,8 @@
 Bu dosya projenin tek hafızasıdır: mimari, dosya haritası ve alınan her karar
 burada tutulur. Her adımda güncellenir.
 
-**Durum: Adım 1 tamamlandı.** İskelet kuruldu. Henüz kayıt arayüzü, API çağrısı
-veya not üretimi yok.
+**Durum: Adım 2 tamamlandı.** İskelet ve klinik yapılandırma hazır. Henüz kayıt
+arayüzü, API çağrısı veya not üretimi yok.
 
 ---
 
@@ -51,6 +51,15 @@ HBYS/EHR entegrasyonu; ICD kodlama; faturalama.
    aşama 2" olarak görünür.
 4. **Her çıktı arayüzde hekimin doğrulayacağı bir taslak olarak çerçevelenir**,
    asla klinik sonuç olarak değil. Eksiklik kontrolü önerir, tanı koymaz.
+5. **"Bilinmiyor" ile "yok" kesin ayrılır.** Hastanın söylemediği bir bilgi nota
+   olumsuz olarak yazılamaz. Sorulmamış bir başlık boş bırakılır ve eksiklik
+   kontrolünde `eksik` olarak işaretlenir; "alerjisi yok", "sigara içmiyor" gibi
+   olumsuz bir ifade yalnızca hasta fiilen öyle söylediyse nota girer. Uydurulmuş
+   bir olumsuzluk, eksik bir bilgiden daha tehlikelidir: eksik bilgi görünür,
+   uydurulmuş olumsuzluk hekimi yanıltır ve kontrol listesini de sessizce
+   geçersizleştirir. **Adım 6'da bu kural elle kontrol edilecek:** sentetik bir
+   muayenede bilerek sorulmayan başlıkların notta olumsuz ifadeye dönüşmediği,
+   eksikler panelinde `eksik` olarak göründüğü doğrulanacak.
 
 ---
 
@@ -83,6 +92,7 @@ diye. LLM çağrıları için aynı ayrım (`src/lib/llm.ts`).
 | D9 | **Config tek şablon değil, şablon dizisi tutar; aktif şablon seçilebilir.** `prompts.ts` aktif şablonu parametre olarak alır; hiçbir başlık prompt metnine gömülmez. | Ürün yalnızca İSG değil, genel medical scribe olarak konumlandı (hastane ve muayenehane de hedefte). Teknik çekirdek aynı. v0'da içi dolu tek şablon olacak ve o İSG olacak; diğerleri boş duracak. Başlıklar prompt metnine gömülürse yeni dikey eklemek kod değişikliği gerektirir — bu D8'i de bozardı. |
 | D10 | Karanlık tema kapalı, yalnızca açık tema | Demo ve ekran görüntüsünde öngörülebilirlik. İleride açılabilir. |
 | D11 | Google fontları `latin-ext` altkümesiyle yükleniyor | Yalnızca `latin` bırakılırsa ğ, ş, ı, İ, ç, ö, ü yedek fontla çizilir ve Türkçe metin bozuk görünür. |
+| D12 | **ACS skoru v0 arayüzünde gösterilmez.** Ağırlık alanı config'de var, her maddede önceliğinden türeyen varsayılan değerde duruyor, hiçbir yerde hesaplanmıyor. | Tek bir yüzde, aracı dokümantasyon yardımcısından hekim değerlendirmesine çevirir. İstemediğimiz yer burası, iki sebeple: (1) **güven** — hekim listeyi okuyup kendi yargısını kurarken "%73" dikkati gerçek eksiklerden çeker ve ağırlıklar klinik validasyondan geçmeden o sayı uydurmadır; (2) **tıbbi cihaz sınırı** — hekimin performansını puanlayan bir çıktı, doküman tamlığı aracı olmaktan uzaklaşıp değerlendirme aracına yaklaşır. Skoru sonradan açmak config ve arayüz işidir, veri modeli hazır bekliyor. |
 
 ### Ses kurulumu
 Tipik muayene **10 dakika**, mikrofon yaklaşık **1 metre** uzakta. Çalışır ama
@@ -107,8 +117,9 @@ clinical-mvp/
   postcss.config.mjs
   src/
     config/
-      anamnez.config.ts   # ★ KULLANICININ DÜZENLEDİĞİ TEK DOSYA    [Adım 2]
-                          #   şablon dizisi + aktif şablon + kontrol listesi
+      anamnez.config.ts   # ★ KULLANICININ DÜZENLEDİĞİ TEK DOSYA    [VAR]
+                          #   3 şablon (İSG dolu, 2'si boş), aktif
+                          #   şablon seçimi, 32 maddelik kontrol listesi
     app/
       layout.tsx          # tr dili, latin-ext font, başlık         [VAR]
       globals.css         # Tailwind + tema                         [VAR]
@@ -175,11 +186,11 @@ geliştirme bağımlılıklarında; çalışan uygulamaya girmiyorlar.
 | # | Adım | Kullanıcının doğrulaması | Durum |
 |---|---|---|---|
 | 1 | İskelet, `.gitignore`/`.env.example`, CLAUDE.md | `npm run dev` → yer tutucu sayfa | **Tamam** |
-| 2 | `anamnez.config.ts` — şablon dizisi ve kontrol listesi | Okuyup tıbbi ifadeleri düzeltir | Sırada |
-| 3 | Yalnızca kayıt arayüzü, backend yok | 10 sn kayıt, süre görünür, geri dinlenir | |
+| 2 | `anamnez.config.ts` — şablon dizisi ve kontrol listesi | Okuyup tıbbi ifadeleri düzeltir | **Tamam — hekim incelemesi bekliyor** |
+| 3 | Yalnızca kayıt arayüzü, backend yok | 10 sn kayıt, süre görünür, geri dinlenir | Sırada |
 | 4 | `stt.ts` + `/api/transcribe` | Türkçe konuşma → ekranda transkript | Azure bilgisi bekliyor |
 | 5 | `llm.ts` generateNote + `/api/analyze` | Sol panelde yapılandırılmış not | |
-| 6 | Eksiklik kontrolü + sağ panel | Gerekçeli eksikler listesi | |
+| 6 | Eksiklik kontrolü + sağ panel | Gerekçeli eksikler listesi; ayrıca 5. kuralın elle kontrolü (sorulmayan başlık olumsuza dönüşmüyor) | |
 | 7 | Düzenle / kopyala / indir / tekrar kontrol / uyarı metinleri | Uçtan uca tam döngü | |
 | 8 | Gizlilik sıkılaştırma ve denetim | Kontrol listesi: geçici dosya yok, log yok, anahtar paketle gitmiyor | |
 
@@ -193,22 +204,16 @@ geliştirme bağımlılıklarında; çalışan uygulamaya girmiyorlar.
   görülecek. Yalnızca `whisper` varsa Türkçe kalitesi biraz düşer ama çalışır.
 - **İSG maddelerinin kaynağı:** Ek-2 periyodik muayene formu yapısından taslak
   çıkarılacak, hekim kurucu ortak üzerinden geçip düzeltecek. Adım 2'nin işi.
-- **Strateji belgesiyle mimari farkı:** `ISG_AI_Anamnez_Urun_Stratejisi_ve_Yol_Haritasi.pdf`
-  (Ağustos 2026, repo dışında, commit edilmiyor) farklı bir ürün tarif ediyor —
-  çalışanın muayene öncesi web formuna yazdığı metin ve adaptif takip soruları.
-  Bu v0 ise hekimin muayene sesini kaydettiği bir scribe. Belge sesi açıkça
-  erteliyor ("ilk versiyonda ses yerine yazılı input yeterli") ve V1 için auth +
-  veritabanı öngörüyor; ikisi de v0 kapsamı dışında. Çakışma kullanıcıya
-  bildirildi; v0 spesifikasyonu geçerli kabul edildi.
-- **Strateji belgesinden alınacak fikirler (henüz uygulanmadı):**
-  - *ACS (Anamnesis Completeness Score):* `ACS = (Σ wᵢ × Cᵢ / Σ wᵢ) × 100`,
-    C: mevcut=1, kısmi=0.5, eksik=0; ağırlıklar critical=5, important=3,
-    optional=1. Bizim `belirsiz` seviyesi tam olarak kısmi=0.5'e karşılık
-    geliyor. Adım 2'de kontrol listesi maddelerine ağırlık/öncelik alanı
-    eklenebilir; skorun v0 arayüzünde gösterilip gösterilmeyeceği kullanıcıya
-    sorulacak.
-  - *"Unknown" ile "negative" kesin ayrılmalı.* Hasta söylemediyse sistem
-    olumsuz varsaymamalı. Prompt kuralı olarak adım 5'te zorunlu kılınacak.
-  - *Halüsinasyon yasağı:* hastanın söylemediği bilgi nota eklenmemeli.
-  - *Provenance:* çıkarılan her alanın transkriptteki dayanağına
-    bağlanabilmesi. v0 kapsamı dışında, not edildi.
+- **Strateji belgesi geçersizdir, referans alınmaz.**
+  `ISG_AI_Anamnez_Urun_Stratejisi_ve_Yol_Haritasi.pdf` (Ağustos 2026, repo
+  dışında, commit edilmiyor) muayene öncesi QR formu + yazılı girdi + adaptif
+  soru döngüsü tarif ediyor. **Canlı ses kaydına geçiş bilinçli bir karardı ve
+  belge o karardan önce yazıldı.** Geçerli olan v0 spesifikasyonudur. Belgedeki
+  faz planı, KPI'lar ve mimari kararlar bu projeye uygulanmaz.
+- **ACS skoru:** veri modeli hazır (her maddede `oncelik` ve `agirlik`),
+  hesaplama ve gösterim yok. Gerekçe D12'de. Formül ileride gerekirse:
+  `ACS = (Σ wᵢ × Cᵢ / Σ wᵢ) × 100`, C: mevcut=1, belirsiz=0.5, eksik=0.
+  Ağırlıkların klinik validasyonu yapılmadı; bu turda hekim incelemesinin
+  konusu değil.
+- **Provenance** (her alanın transkriptteki dayanağına bağlanması): v0 kapsamı
+  dışında, ileride değerlendirilecek.
