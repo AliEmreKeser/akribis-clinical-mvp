@@ -3,8 +3,9 @@
 Bu dosya projenin tek hafızasıdır: mimari, dosya haritası ve alınan her karar
 burada tutulur. Her adımda güncellenir.
 
-**Durum: Adım 3 tamamlandı.** İskelet, klinik yapılandırma ve kayıt arayüzü
-hazır. Henüz API çağrısı veya not üretimi yok; ses hiçbir yere gönderilmiyor.
+**Durum: Adım 4 tamamlandı.** Kayıt transkripte çevriliyor. Varsayılan sağlayıcı
+sahte (`SAGLAYICI=mock`); Azure yolu yazılı ama gerçek Azure'a karşı
+çalıştırılmadı. Not üretimi ve eksiklik kontrolü henüz yok.
 
 ---
 
@@ -101,6 +102,11 @@ diye. LLM çağrıları için aynı ayrım (`src/lib/llm.ts`).
 | D16 | ESLint `react/no-unescaped-entities` kapalı | Arayüz metinleri Türkçe ve kesme işareti çok sık geçiyor ("Adım 4'te", "API'ye"). Kural her birini `&apos;` yazmayı istiyor, bu da kaynağı okunmaz hale getiriyor. Kuralın güvenlikle ilgisi yok; React metni zaten kaçışlıyor. |
 | D17 | Kayıt **48 kbit/s mono** (`audioBitsPerSecond`, `channelCount: 1`) | Tarayıcı varsayılanı ~128 kbit/s stereo: 10 dakikalık muayene 15 MB'a yaklaşıyor ve 25 MB sınırına gereksiz yanaşıyordu. Opus konuşmada bu hızda tasarruflu; 48 kbit/s mono net konuşma verir. Ölçülen sonuç 0,35 MB/dakika — on kat değil ama dört kat rahatlama ve chunking gereksizliğini (D7) sağlam zemine oturtuyor. Kaliteden şüphe olursa `SES_BIT_HIZI` tek sayıyla yükseltilir. |
 
+| D18 | **Sağlayıcı seçici: `SAGLAYICI=mock` ya da `azure`, varsayılan `mock`.** `stt.ts` ve `llm.ts` imzaları iki sağlayıcıda aynı; seçim `src/lib/saglayici.ts` içinde, `.env.local`'deki tek satırla değişir. | Azure erişimi gelmeden akışın uçtan uca görülebilmesi için. Tanınmayan değer (`azur`) sessizce bir tarafa düşmez, hata verir: yanlış yazıp sahte veriyle demo yapmak da, farkında olmadan Azure'a gitmek de istenmeyen sürprizdir. Sayfa ayarı **her istekte** okur (`connection()`), derleme anındaki değer sayfaya gömülmez; ayrıca her API yanıtı `saglayici` alanını taşır ve sahte çıktılar "Sahte çıktı" etiketiyle işaretlenir. |
+| D19 | Sahte modda örnek vaka, yüklenen dosyanın **adıyla** seçilir (`sahte-vaka--<kimlik>.webm`) | `transcribe(audio)` imzasına parametre eklememek için. Sahte sağlayıcı sesin içeriğine bakmaz; dosya adı yoksa ilk vakayı döndürür. |
+| D20 | **Hata mesajları iki güvenli sınıftan gelir** (`src/lib/hata.ts`): `YapilandirmaHatasi` (yalnızca değişken *adı* söyler) ve `SaglayiciHatasi` (yalnızca aşama + HTTP durum kodu). Bunların dışındaki her hata tek sabit cümleye iner. Sağlayıcının hata gövdesi **hiç okunmaz**. | 3. değişmez kuralın hata yolundaki karşılığı. Azure hata gövdeleri gönderilen içeriği geri taşıyabilir. HTTP kodu içerik taşımaz ama Azure'a geçiş gününde çok işe yarar: 401 anahtar, 404 deployment adı, 429 kota. |
+| D21 | Transkripsiyon sözcük ipucu koda gömülü değil, **aktif şablonun başlıklarından türetiliyor** | D9 ile aynı gerekçe: şablon değişince ipucu da değişmeli. İlaç adları gibi daha zengin bir sözlük gerekirse yeri config'tir (yeni bir alan olarak); hekim incelemesi sürerken config'e dokunulmadı. |
+
 ### Ses kurulumu
 Tipik muayene **10 dakika**, mikrofon yaklaşık **1 metre** uzakta. Çalışır ama
 sınırda. Adım 3'te gerçek kurulumla test edilip transkript birlikte okunacak.
@@ -133,19 +139,28 @@ clinical-mvp/
       globals.css         # Tailwind + tema                         [VAR]
       page.tsx            # tek sayfa                               [VAR - yer tutucu]
       api/
-        transcribe/route.ts   # ses -> transkript                   [Adım 4]
+        transcribe/route.ts   # ses -> transkript                   [VAR]
         analyze/route.ts      # transkript -> not + eksikler        [Adım 5-6]
     components/
       Recorder.tsx        # kayıt/durdur, süre, geri dinleme        [VAR]
-                          #   yükleme adım 4'te eklenecek
+      Calisma.tsx         # akışı yürüten istemci bileşeni          [VAR]
+      SahteSerit.tsx      # sahte sağlayıcı uyarı şeridi + vaka seçici [VAR]
       NoteEditor.tsx      # sol panel, düzenlenebilir               [Adım 5]
       GapPanel.tsx        # sağ panel, işaretlenen maddeler         [Adım 6]
       Disclaimer.tsx      # "taslak, hekim onayı gerekir"           [Adım 7]
     lib/
-      stt.ts              # transcribe(audio) — değiştirme noktası  [Adım 4]
+      stt.ts              # transcribe(audio) — değiştirme noktası  [VAR]
+      saglayici.ts        # SAGLAYICI seçici + Azure ayarları       [VAR]
+      sahte.ts            # sahte sağlayıcı                         [VAR]
+      hata.ts             # güvenli hata sınıfları (D20)            [VAR]
+      yanit.ts            # no-store başlıklı API yanıtları         [VAR]
+      sabitler.ts         # sunucu ve tarayıcının ortak sabitleri   [VAR]
       llm.ts              # generateNote(), checkCompleteness()     [Adım 5-6]
       prompts.ts          # aktif şablondan prompt üretir           [Adım 5]
-      types.ts                                                      [Adım 4]
+      types.ts                                                      [VAR]
+    fixtures/
+      vakalar.ts          # 3 KURGU transkript + sabit çıktılar +   [VAR]
+                          #   doğrulama ölçütleri. Gerçek veri değil.
 ```
 
 ---
@@ -197,7 +212,7 @@ geliştirme bağımlılıklarında; çalışan uygulamaya girmiyorlar.
 | 1 | İskelet, `.gitignore`/`.env.example`, CLAUDE.md | `npm run dev` → yer tutucu sayfa | **Tamam** |
 | 2 | `anamnez.config.ts` — şablon dizisi ve kontrol listesi | Okuyup tıbbi ifadeleri düzeltir | **Tamam — hekim incelemesi bekliyor** |
 | 3 | Yalnızca kayıt arayüzü, backend yok | 10 sn kayıt, süre görünür, geri dinlenir | **Tamam** |
-| 4 | `stt.ts` + `/api/transcribe` | Türkçe konuşma → ekranda transkript | **Sırada** — Azure bilgisi bekliyor |
+| 4 | `stt.ts` + `/api/transcribe` | Türkçe konuşma → ekranda transkript | **Tamam (sahte sağlayıcıyla).** Azure yolu yazılı, çalıştırılmadı |
 | 5 | `llm.ts` generateNote + `/api/analyze` | Sol panelde yapılandırılmış not | |
 | 6 | Eksiklik kontrolü + sağ panel | Gerekçeli eksikler listesi; ayrıca 5. kuralın elle kontrolü (sorulmayan başlık olumsuza dönüşmüyor) | |
 | 7 | Düzenle / kopyala / indir / tekrar kontrol / uyarı metinleri | Uçtan uca tam döngü | |

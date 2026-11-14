@@ -5,12 +5,25 @@ import { useCallback, useEffect, useRef, useState } from "react";
 /* ---------------------------------------------------------------------------
  * KAYIT ARAYÜZÜ — adım 3
  *
- * Yalnızca tarayıcıda çalışır. Ses hiçbir yere gönderilmez, diske yazılmaz,
- * konsola hiçbir şey basılmaz. Kayıt yalnızca bu sekmenin belleğinde durur ve
- * sayfa kapanınca kaybolur.
+ * Yalnızca tarayıcıda çalışır. Bu bileşen sesi hiçbir yere göndermez, diske
+ * yazmaz, konsola hiçbir şey basmaz. Kayıt yalnızca bu sekmenin belleğinde
+ * durur ve sayfa kapanınca kaybolur.
  *
- * Yükleme adım 4'te eklenecek.
+ * Bitmiş kaydı onKayitDegisti ile üst bileşene bildirir; yüklemeyi o yapar.
  * ------------------------------------------------------------------------- */
+
+export interface BitmisKayit {
+  blob: Blob;
+  /** Tarayıcının seçtiği biçim, ör. "audio/webm;codecs=opus". */
+  bicim: string;
+}
+
+interface RecorderProps {
+  /** Kayıt bittiğinde kayıtla, silindiğinde ya da yenisi başladığında null ile çağrılır. */
+  onKayitDegisti?: (kayit: BitmisKayit | null) => void;
+  /** true iken düğmeler kapalıdır (kayıt işlenirken). */
+  kilitli?: boolean;
+}
 
 type Durum = "hazir" | "izin" | "kayitta" | "tamam" | "hata";
 
@@ -50,7 +63,7 @@ function boyutuYaz(bayt: number): string {
   return `${mb.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} MB`;
 }
 
-export default function Recorder() {
+export default function Recorder({ onKayitDegisti, kilitli = false }: RecorderProps) {
   const [durum, setDurum] = useState<Durum>("hazir");
   const [hata, setHata] = useState<string | null>(null);
   const [saniye, setSaniye] = useState(0);
@@ -96,7 +109,8 @@ export default function Recorder() {
     });
     setSaniye(0);
     setDurum("hazir");
-  }, []);
+    onKayitDegisti?.(null);
+  }, [onKayitDegisti]);
 
   const baslat = useCallback(async () => {
     setHata(null);
@@ -114,6 +128,7 @@ export default function Recorder() {
     // Önceki kayıt varsa önce temizlenir; aynı anda iki kayıt tutulmaz.
     if (kayit) URL.revokeObjectURL(kayit.url);
     setKayit(null);
+    onKayitDegisti?.(null);
     setSaniye(0);
     setDurum("izin");
 
@@ -142,6 +157,7 @@ export default function Recorder() {
         mikrofonuKapat();
         setKayit({ url: URL.createObjectURL(blob), boyut: blob.size });
         setDurum("tamam");
+        onKayitDegisti?.({ blob, bicim });
       };
 
       recorder.start();
@@ -159,7 +175,7 @@ export default function Recorder() {
           "emin olun.",
       );
     }
-  }, [kayit, mikrofonuKapat]);
+  }, [kayit, mikrofonuKapat, onKayitDegisti]);
 
   const durdur = useCallback(() => {
     sayaciDurdur();
@@ -184,7 +200,7 @@ export default function Recorder() {
           <button
             type="button"
             onClick={baslat}
-            disabled={durum === "izin"}
+            disabled={durum === "izin" || kilitli}
             className="bg-slate-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-700 disabled:bg-slate-400"
           >
             {durum === "izin" ? "Mikrofon izni bekleniyor…" : "Kaydı başlat"}
@@ -232,7 +248,8 @@ export default function Recorder() {
             <button
               type="button"
               onClick={kaydiSil}
-              className="border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+              disabled={kilitli}
+              className="border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:text-slate-400"
             >
               Kaydı sil
             </button>
