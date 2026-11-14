@@ -1,6 +1,11 @@
 import "server-only";
 
-import { SENTETIK_VAKALAR, type SentetikVaka } from "@/fixtures/vakalar";
+import type { AnamnezSablonu } from "@/config/anamnez.config";
+import {
+  MODEL_HATASI_TRANSKRIPTI,
+  SENTETIK_VAKALAR,
+  type SentetikVaka,
+} from "@/fixtures/vakalar";
 import { SAHTE_DOSYA_ONEKI } from "@/lib/sabitler";
 
 /* ---------------------------------------------------------------------------
@@ -33,4 +38,35 @@ function vakayiBul(dosyaAdi: string): SentetikVaka {
 export async function sahteTranskript(audio: File): Promise<string> {
   await sahteGecikme();
   return vakayiBul(audio.name).transkript;
+}
+
+/**
+ * Not adımının sahte karşılığı. Transkript bilinen bir örnek vakaysa onun
+ * sabit çıktısını döndürür. Dönüş tipi bilerek "unknown": gerçek sağlayıcı
+ * gibi, çıktısı llm.ts içinde biçim denetiminden geçer.
+ */
+export async function sahteNot(
+  transkript: string,
+  sablon: AnamnezSablonu,
+): Promise<unknown> {
+  await sahteGecikme();
+
+  if (transkript === MODEL_HATASI_TRANSKRIPTI) {
+    // Bozuk model: bölümlerin çoğu yok, olgular geçersiz biçimde.
+    return {
+      bolumler: { [sablon.notBolumleri[0].id]: "Bozuk model simülasyonu." },
+      olgular: { "yakinma-var": "evet", "olmayan-kosul": true },
+    };
+  }
+
+  const vaka = SENTETIK_VAKALAR.find((v) => v.transkript === transkript);
+  if (vaka) return vaka.sahteNot;
+
+  return {
+    bolumler: {
+      [sablon.notBolumleri[0].id]:
+        "Sahte sağlayıcı: bu transkript için hazır örnek çıktı yok.",
+    },
+    olgular: {},
+  };
 }

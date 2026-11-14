@@ -2,10 +2,15 @@
 
 import { useCallback, useState } from "react";
 
+import NoteEditor from "@/components/NoteEditor";
 import Recorder, { type BitmisKayit } from "@/components/Recorder";
-import SahteSerit, { type SahteVakaOzeti } from "@/components/SahteSerit";
+import SahteSerit, {
+  SahteEtiket,
+  type SahteVakaOzeti,
+} from "@/components/SahteSerit";
 import { SAHTE_DOSYA_ONEKI } from "@/lib/sabitler";
 import type {
+  AnalizYaniti,
   HataYaniti,
   Saglayici,
   TranskripsiyonYaniti,
@@ -14,12 +19,16 @@ import type {
 /* ---------------------------------------------------------------------------
  * ÇALIŞMA ALANI
  *
- * Kayıttan transkripte akışı yürütür. Ses, transkript ve not yalnızca bu
- * bileşenin belleğinde durur; tarayıcı deposuna (localStorage vb.) hiçbir
- * şey yazılmaz, konsola hiçbir şey basılmaz.
+ * Kayıttan nota akışı yürütür. Ses, transkript ve not yalnızca bu bileşenin
+ * belleğinde durur; tarayıcı deposuna (localStorage vb.) hiçbir şey yazılmaz,
+ * konsola hiçbir şey basılmaz.
+ *
+ * Ses, transkripsiyon başarıyla bittiği anda bellekten atılır. Not üretimi
+ * başarısız olursa transkript elde kalır ve yeniden kayıt gerekmeden tekrar
+ * denenebilir.
  * ------------------------------------------------------------------------- */
 
-type Islem = "yok" | "transkripsiyon";
+type Islem = "yok" | "transkripsiyon" | "analiz";
 
 interface CalismaProps {
   saglayici: Saglayici;
@@ -62,13 +71,29 @@ async function istek<T>(adres: string, secenekler: RequestInit): Promise<T> {
   return veri as T;
 }
 
+function jsonIstegi(govde: unknown): RequestInit {
+  return {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(govde),
+  };
+}
+
+const ISLEM_METNI: Record<Exclude<Islem, "yok">, string> = {
+  transkripsiyon: "1 / 2 — Kayıt yazıya dökülüyor…",
+  analiz: "2 / 2 — Not taslağı hazırlanıyor…",
+};
+
 export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
   const sahteMod = saglayici === "mock";
 
   const [kayit, setKayit] = useState<BitmisKayit | null>(null);
+  const [kayitAnahtari, setKayitAnahtari] = useState(0);
   const [islem, setIslem] = useState<Islem>("yok");
   const [hata, setHata] = useState<string | null>(null);
   const [transkript, setTranskript] = useState<string | null>(null);
+  const [analiz, setAnaliz] = useState<AnalizYaniti | null>(null);
+  const [notMetni, setNotMetni] = useState("");
   const [sahteVakaId, setSahteVakaId] = useState(sahteVakalar[0]?.id ?? "");
 
   const mesgul = islem !== "yok";
@@ -78,30 +103,69 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
     setHata(null);
   }, []);
 
-  const transkripteCevir = useCallback(async () => {
-    if (!kayit) return;
+  /** Transkriptten not üretir. Ses gerekmez. */
+  const analizEt = useCallback(async (metin: string) => {
+    setIslem("analiz");
+    const sonuc = await istek<AnalizYaniti>(
+      "/api/analyze",
+      jsonIstegi({ transkript: metin }),
+    );
+    setAnaliz(sonuc);
+    setNotMetni(sonuc.not ?? "");
+  }, []);
+
+  const notuOlustur = useCallback(async () => {
     setHata(null);
-    setIslem("transkripsiyon");
-
     try {
-      const dosyaAdi = sahteMod
-        ? `${SAHTE_DOSYA_ONEKI}${sahteVakaId}.${uzanti(kayit.bicim)}`
-        : `muayene.${uzanti(kayit.bicim)}`;
+      let metin = transkript;
 
-      const form = new FormData();
-      form.append("ses", kayit.blob, dosyaAdi);
+      if (metin === null) {
+        if (!kayit) return;
+        setIslem("transkripsiyon");
 
-      const sonuc = await istek<TranskripsiyonYaniti>("/api/transcribe", {
-        method: "POST",
-        body: form,
-      });
-      setTranskript(sonuc.transkript);
+        const dosyaAdi = sahteMod
+          ? `${SAHTE_DOSYA_ONEKI}${sahteVakaId}.${uzanti(kayit.bicim)}`
+          : `muayene.${uzanti(kayit.bicim)}`;
+        const form = new FormData();
+        form.append("ses", kayit.blob, dosyaAdi);
+
+        const sonuc = await istek<TranskripsiyonYaniti>("/api/transcribe", {
+          method: "POST",
+          body: form,
+        });
+        metin = sonuc.transkript;
+        setTranskript(metin);
+
+        // Ses artık gerekmiyor: kayıt bileşeni yeniden kurulur, bellekteki
+        // ses ve oynatıcı adresi serbest kalır.
+        setKayit(null);
+        setKayitAnahtari((a) => a + 1);
+      }
+
+      await analizEt(metin);
     } catch (e) {
       setHata(e instanceof Error ? e.message : "İşlem başarısız oldu.");
     } finally {
       setIslem("yok");
     }
-  }, [kayit, sahteMod, sahteVakaId]);
+  }, [analizEt, kayit, sahteMod, sahteVakaId, transkript]);
+
+  const yeniMuayene = useCallback(() => {
+    if (
+      analiz &&
+      !window.confirm(
+        "Ekrandaki not ve transkript silinecek. Kopyalamadıysanız ya da indirmediyseniz geri getirilemez. Devam edilsin mi?",
+      )
+    ) {
+      return;
+    }
+    setKayit(null);
+    setKayitAnahtari((a) => a + 1);
+    setTranskript(null);
+    setAnaliz(null);
+    setNotMetni("");
+    setHata(null);
+  }, [analiz]);
 
   return (
     <div className="flex flex-col gap-8">
@@ -110,25 +174,56 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
           vakalar={sahteVakalar}
           seciliId={sahteVakaId}
           onSec={setSahteVakaId}
-          kilitli={mesgul}
+          kilitli={mesgul || transkript !== null}
         />
       )}
 
-      <Recorder onKayitDegisti={kayitDegisti} kilitli={mesgul} />
-
-      {kayit && (
-        <div className="flex flex-wrap items-center gap-3">
+      {transkript === null ? (
+        <>
+          <Recorder
+            key={kayitAnahtari}
+            onKayitDegisti={kayitDegisti}
+            kilitli={mesgul}
+          />
+          {kayit && (
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={notuOlustur}
+                disabled={mesgul}
+                className="bg-teal-800 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-900 disabled:bg-slate-400"
+              >
+                Notu oluştur
+              </button>
+              {mesgul && <IslemGostergesi metin={ISLEM_METNI[islem]} />}
+            </div>
+          )}
+        </>
+      ) : (
+        <section className="flex flex-wrap items-center gap-4 border border-slate-200 bg-white px-6 py-4">
+          <p className="text-sm text-slate-700">
+            Kayıt yazıya döküldü ve ses bellekten silindi.
+          </p>
+          {!analiz && (
+            <button
+              type="button"
+              onClick={notuOlustur}
+              disabled={mesgul}
+              className="bg-teal-800 px-4 py-2 text-sm font-medium text-white hover:bg-teal-900 disabled:bg-slate-400"
+            >
+              Notu yeniden dene
+            </button>
+          )}
           <button
             type="button"
-            onClick={transkripteCevir}
+            onClick={yeniMuayene}
             disabled={mesgul}
-            className="bg-teal-800 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-900 disabled:bg-slate-400"
+            className="border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:text-slate-400"
           >
-            {islem === "transkripsiyon"
-              ? "Transkripsiyon yapılıyor…"
-              : "Transkripte çevir"}
+            Yeni muayene
           </button>
-        </div>
+          {mesgul && <IslemGostergesi metin={ISLEM_METNI[islem]} />}
+        </section>
       )}
 
       {hata && (
@@ -140,26 +235,40 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
         </p>
       )}
 
+      {analiz && (
+        <NoteEditor
+          deger={notMetni}
+          onDegis={setNotMetni}
+          sahte={analiz.saglayici === "mock"}
+          kilitli={mesgul}
+        />
+      )}
+
       {transkript !== null && (
-        <section className="flex flex-col gap-2 border border-slate-200 bg-white px-6 py-5">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-            Transkript
-            {sahteMod && <SahteEtiket />}
-          </h2>
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
+        <details className="border border-slate-200 bg-white px-6 py-4">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-900">
+            <span className="inline-flex items-center gap-2">
+              Transkript
+              {sahteMod && <SahteEtiket />}
+            </span>
+          </summary>
+          <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-slate-700">
             {transkript}
           </p>
-        </section>
+        </details>
       )}
     </div>
   );
 }
 
-/** Sahte sağlayıcıdan gelen her çıktının başlığında görünen küçük etiket. */
-export function SahteEtiket() {
+function IslemGostergesi({ metin }: { metin: string }) {
   return (
-    <span className="border border-fuchsia-800 bg-fuchsia-100 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-fuchsia-900">
-      Sahte çıktı
+    <span role="status" className="flex items-center gap-2 text-sm text-slate-700">
+      <span
+        aria-hidden
+        className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-teal-700"
+      />
+      {metin}
     </span>
   );
 }

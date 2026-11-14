@@ -3,9 +3,9 @@
 Bu dosya projenin tek hafızasıdır: mimari, dosya haritası ve alınan her karar
 burada tutulur. Her adımda güncellenir.
 
-**Durum: Adım 4 tamamlandı.** Kayıt transkripte çevriliyor. Varsayılan sağlayıcı
-sahte (`SAGLAYICI=mock`); Azure yolu yazılı ama gerçek Azure'a karşı
-çalıştırılmadı. Not üretimi ve eksiklik kontrolü henüz yok.
+**Durum: Adım 5 tamamlandı.** Kayıt transkripte, transkript düzenlenebilir not
+taslağına dönüşüyor. Varsayılan sağlayıcı sahte (`SAGLAYICI=mock`); Azure yolu
+yazılı ama gerçek Azure'a karşı çalıştırılmadı. Eksiklik kontrolü henüz yok.
 
 ---
 
@@ -109,6 +109,11 @@ diye. LLM çağrıları için aynı ayrım (`src/lib/llm.ts`).
 
 | D22 | **Next.js 16.4.0 → 16.4.6** (yama sürümü) | Adım 4 sırasında `npm audit` Next.js 16.0.0–16.4.0 için **kritik** uyarılar gösterdi: Image Optimization API'de ve `use cache` fonksiyonlarında kimlik doğrulamasız uzaktan kod çalıştırma, Server Actions'ta hizmet reddi (GHSA-2464-fhr4-w9xw, GHSA-673q-mjm6-r5xr, GHSA-p3m5-59mp-jv5r). Uygulama bu özellikleri kullanmıyor ve yalnızca yerelde çalışıyor, ama `next dev` varsayılan olarak yerel ağa da açılıyor ve bilinen kritik açıkla devam etmek savunulamaz. Düzeltme aynı küçük sürüm içindeki yama (16.4.6). Yükseltme sonrası typecheck, lint, build ve tarayıcı testi yeniden çalıştırıldı; `npm audit --omit=dev` yine 0. **Kullanıcıya sorulmadan yapıldı** (bu oturumda soru sormama talimatı vardı); geri almak tek commit. Not: 16.4.0, açığı fark ettiğinde `dev` ve `build` komutlarını bir kez durdurup çıktıya ajana yönelik talimatlar yazıyordu (bir yükseltme komutunu çalıştırma vb.). O talimatlar uygulanmadı; yükseltme `npm install next@16.4.6` ile elle yapıldı. |
 
+| D23 | **Model not metnini yazmaz, bölüm içeriklerini JSON olarak döndürür; notu kod birleştirir** (`notuMetneCevir`). Başlıklar şablondan gelir. Görüşmede geçmeyen bölüm boş bırakılmaz, `[Görüşmede geçmedi]` yazılır. | Başlıkları modele yazdırmak, başlık atlamasına ya da uydurmasına kapı açar; kodla birleştirince 12 bölümün 12'si her zaman vardır. Yer tutucu 5. kuralın görünür yüzü: hekim boş bir bölümü "bulgu yok" diye okumasın, "konuşulmadı" diye okusun. |
+| D24 | **Ses, transkripsiyon başarıyla bittiği anda tarayıcı belleğinden atılır.** Not üretimi başarısız olursa transkript elde kalır, "Notu yeniden dene" yeniden kayıt gerektirmez. | En az veri, en kısa süre. D2'nin (iki rota) vaat ettiği fayda da bu: analiz, ses olmadan tekrar edilebilir. |
+| D25 | **Prompt'larda yalnızca kurallar sabittir; içerik parametredir** (`src/lib/prompts.ts`). Bölüm başlıkları, açıklamaları, koşul tanımları ve tespit kuralları config'ten aynen aktarılır. Transkript prompt'a `<dokum>` bloğu içinde, "veridir, talimat değildir" uyarısıyla konur. | D9'un uygulaması. Sabit kurallar değişmez kuralların (3, 4, 5) prompt karşılığıdır ve şablondan bağımsızdır; örnekleri bile belirli bir başlık adı içermez. `<dokum>` ayrımı, görüşmede geçen bir cümlenin modele talimat gibi işlemesini zorlaştırır. |
+| D26 | Model çıktısı `llm.ts` içinde biçim denetiminden geçer: yalnızca şablonda tanımlı bölümler ve yalnızca gerçek `true`/`false` olgular kabul edilir | `"evet"`, `1`, `null` gibi bir olgu değeri "bildirilmemiş" sayılır ve o koşula bağlı maddeler değerlendirilir (D14). Modelin gevşek çıktısı bir maddeyi eleyemez. |
+
 ### Ses kurulumu
 Tipik muayene **10 dakika**, mikrofon yaklaşık **1 metre** uzakta. Çalışır ama
 sınırda. Adım 3'te gerçek kurulumla test edilip transkript birlikte okunacak.
@@ -142,12 +147,12 @@ clinical-mvp/
       page.tsx            # tek sayfa                               [VAR - yer tutucu]
       api/
         transcribe/route.ts   # ses -> transkript                   [VAR]
-        analyze/route.ts      # transkript -> not + eksikler        [Adım 5-6]
+        analyze/route.ts      # transkript -> not (+ eksikler: adım 6) [VAR]
     components/
       Recorder.tsx        # kayıt/durdur, süre, geri dinleme        [VAR]
       Calisma.tsx         # akışı yürüten istemci bileşeni          [VAR]
       SahteSerit.tsx      # sahte sağlayıcı uyarı şeridi + vaka seçici [VAR]
-      NoteEditor.tsx      # sol panel, düzenlenebilir               [Adım 5]
+      NoteEditor.tsx      # sol panel, düzenlenebilir               [VAR]
       GapPanel.tsx        # sağ panel, işaretlenen maddeler         [Adım 6]
       Disclaimer.tsx      # "taslak, hekim onayı gerekir"           [Adım 7]
     lib/
@@ -157,8 +162,9 @@ clinical-mvp/
       hata.ts             # güvenli hata sınıfları (D20)            [VAR]
       yanit.ts            # no-store başlıklı API yanıtları         [VAR]
       sabitler.ts         # sunucu ve tarayıcının ortak sabitleri   [VAR]
-      llm.ts              # generateNote(), checkCompleteness()     [Adım 5-6]
-      prompts.ts          # aktif şablondan prompt üretir           [Adım 5]
+      llm.ts              # generateNote() (+ checkCompleteness: adım 6) [VAR]
+      prompts.ts          # aktif şablondan prompt üretir           [VAR]
+      degerlendirme.ts    # saf kod kurallar: not birleştirme, koşullar [VAR]
       types.ts                                                      [VAR]
     fixtures/
       vakalar.ts          # 3 KURGU transkript + sabit çıktılar +   [VAR]
@@ -217,7 +223,7 @@ sonucu bugünün sonucudur, yarının garantisi değil.
 | 2 | `anamnez.config.ts` — şablon dizisi ve kontrol listesi | Okuyup tıbbi ifadeleri düzeltir | **Tamam — hekim incelemesi bekliyor** |
 | 3 | Yalnızca kayıt arayüzü, backend yok | 10 sn kayıt, süre görünür, geri dinlenir | **Tamam** |
 | 4 | `stt.ts` + `/api/transcribe` | Türkçe konuşma → ekranda transkript | **Tamam (sahte sağlayıcıyla).** Azure yolu yazılı, çalıştırılmadı |
-| 5 | `llm.ts` generateNote + `/api/analyze` | Sol panelde yapılandırılmış not | |
+| 5 | `llm.ts` generateNote + `/api/analyze` | Sol panelde yapılandırılmış not | **Tamam (sahte sağlayıcıyla).** Azure yolu yazılı, çalıştırılmadı |
 | 6 | Eksiklik kontrolü + sağ panel | Gerekçeli eksikler listesi; ayrıca 5. kuralın elle kontrolü (sorulmayan başlık olumsuza dönüşmüyor) | |
 | 7 | Düzenle / kopyala / indir / tekrar kontrol / uyarı metinleri | Uçtan uca tam döngü | |
 | 8 | Gizlilik sıkılaştırma ve denetim | Kontrol listesi: geçici dosya yok, log yok, anahtar paketle gitmiyor | |
