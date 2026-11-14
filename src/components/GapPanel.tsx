@@ -21,9 +21,18 @@ import type { AnalizYaniti, Eksik } from "@/lib/types";
 
 interface GapPanelProps {
   analiz: AnalizYaniti;
+  /** Not, son kontrolden sonra değiştirildiyse true. */
+  eskimis: boolean;
+  onTekrarKontrol: () => void;
+  mesgul: boolean;
 }
 
-export default function GapPanel({ analiz }: GapPanelProps) {
+export default function GapPanel({
+  analiz,
+  eskimis,
+  onTekrarKontrol,
+  mesgul,
+}: GapPanelProps) {
   const kritikler = analiz.eksikler.filter((e) => e.oncelik === "kritik");
   const digerleri = analiz.eksikler.filter((e) => e.oncelik !== "kritik");
 
@@ -41,6 +50,31 @@ export default function GapPanel({ analiz }: GapPanelProps) {
           Yalnızca dokümantasyonun tamlığına bakar. Klinik değerlendirme
           değildir; neyin gerekli olduğuna siz karar verirsiniz.
         </p>
+      </div>
+
+      {/* Yeniden kontrol elle tetiklenir (D5): yazarken liste kendi kendine
+          değişmez. Not değiştiyse listenin eskidiği açıkça söylenir. */}
+      <div className="flex flex-col gap-2">
+        {eskimis && (
+          <p className="border-l-[3px] border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            Not, son kontrolden sonra değiştirildi. Aşağıdaki liste eski nota
+            ait olabilir.
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={onTekrarKontrol}
+            disabled={mesgul}
+            className={
+              eskimis || analiz.kontrolHatasi
+                ? "bg-teal-800 px-4 py-2 text-sm font-medium text-white hover:bg-teal-900 disabled:bg-slate-400"
+                : "border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:text-slate-400"
+            }
+          >
+            {mesgul ? "Kontrol ediliyor…" : "Tekrar kontrol et"}
+          </button>
+        </div>
       </div>
 
       {analiz.kontrolHatasi ? (

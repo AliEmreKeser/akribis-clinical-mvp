@@ -29,7 +29,7 @@ import type {
  * denenebilir.
  * ------------------------------------------------------------------------- */
 
-type Islem = "yok" | "transkripsiyon" | "analiz";
+type Islem = "yok" | "transkripsiyon" | "analiz" | "kontrol";
 
 interface CalismaProps {
   saglayici: Saglayici;
@@ -83,6 +83,7 @@ function jsonIstegi(govde: unknown): RequestInit {
 const ISLEM_METNI: Record<Exclude<Islem, "yok">, string> = {
   transkripsiyon: "1 / 2 — Kayıt yazıya dökülüyor…",
   analiz: "2 / 2 — Not taslağı ve eksiklik kontrolü hazırlanıyor…",
+  kontrol: "Düzenlenen not yeniden kontrol ediliyor…",
 };
 
 export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
@@ -95,6 +96,8 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
   const [transkript, setTranskript] = useState<string | null>(null);
   const [analiz, setAnaliz] = useState<AnalizYaniti | null>(null);
   const [notMetni, setNotMetni] = useState("");
+  /** Eksiklik kontrolünün en son hangi not metni üzerinde çalıştığı. */
+  const [kontrolEdilenNot, setKontrolEdilenNot] = useState("");
   const [sahteVakaId, setSahteVakaId] = useState(sahteVakalar[0]?.id ?? "");
 
   const mesgul = islem !== "yok";
@@ -113,6 +116,7 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
     );
     setAnaliz(sonuc);
     setNotMetni(sonuc.not ?? "");
+    setKontrolEdilenNot(sonuc.not ?? "");
   }, []);
 
   const notuOlustur = useCallback(async () => {
@@ -151,6 +155,34 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
     }
   }, [analizEt, kayit, sahteMod, sahteVakaId, transkript]);
 
+  /**
+   * Hekimin düzenlediği not için eksiklik kontrolünü yeniden çalıştırır.
+   * Elle tetiklenir (D5). Not metnine dokunmaz; yalnızca sağ panel yenilenir.
+   */
+  const tekrarKontrol = useCallback(async () => {
+    if (!analiz || transkript === null) return;
+    setHata(null);
+    setIslem("kontrol");
+    const gonderilenNot = notMetni;
+    try {
+      const sonuc = await istek<AnalizYaniti>(
+        "/api/analyze",
+        jsonIstegi({
+          islem: "kontrol",
+          transkript,
+          not: gonderilenNot,
+          olgular: analiz.olgular,
+        }),
+      );
+      setAnaliz(sonuc);
+      setKontrolEdilenNot(gonderilenNot);
+    } catch (e) {
+      setHata(e instanceof Error ? e.message : "İşlem başarısız oldu.");
+    } finally {
+      setIslem("yok");
+    }
+  }, [analiz, notMetni, transkript]);
+
   const yeniMuayene = useCallback(() => {
     if (
       analiz &&
@@ -165,6 +197,7 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
     setTranskript(null);
     setAnaliz(null);
     setNotMetni("");
+    setKontrolEdilenNot("");
     setHata(null);
   }, [analiz]);
 
@@ -244,7 +277,12 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
             sahte={analiz.saglayici === "mock"}
             kilitli={mesgul}
           />
-          <GapPanel analiz={analiz} />
+          <GapPanel
+            analiz={analiz}
+            eskimis={notMetni !== kontrolEdilenNot}
+            onTekrarKontrol={tekrarKontrol}
+            mesgul={mesgul}
+          />
         </div>
       )}
 

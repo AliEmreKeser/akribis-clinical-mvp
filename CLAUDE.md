@@ -3,10 +3,10 @@
 Bu dosya projenin tek hafızasıdır: mimari, dosya haritası ve alınan her karar
 burada tutulur. Her adımda güncellenir.
 
-**Durum: Adım 6 tamamlandı.** Kayıt → transkript → not taslağı → eksiklik
-kontrolü uçtan uca çalışıyor. Varsayılan sağlayıcı sahte (`SAGLAYICI=mock`);
-Azure yolu yazılı ama gerçek Azure'a karşı çalıştırılmadı. Dışa aktarım ve
-yeniden kontrol düğmesi henüz yok.
+**Durum: Adım 7 tamamlandı.** v0 akışının tamamı çalışıyor: kayıt → transkript →
+düzenlenebilir not → eksiklik kontrolü → yeniden kontrol → panoya kopyala /
+.txt indir. Varsayılan sağlayıcı sahte (`SAGLAYICI=mock`); Azure yolu yazılı ama
+gerçek Azure'a karşı çalıştırılmadı. Kalan: gizlilik denetimi (adım 8).
 
 ---
 
@@ -121,6 +121,11 @@ diye. LLM çağrıları için aynı ayrım (`src/lib/llm.ts`).
 | D30 | Eksiklik kontrolü başarısız olursa üretilen not yine de döner; yanıt `kontrolHatasi` taşır ve panel liste yerine "kontrol çalışmadı" uyarısı gösterir | On dakikalık görüşmenin notu, ikinci çağrının hatası yüzünden kaybolmamalı. Öte yandan boş bir eksikler listesi "eksik yok" diye okunabilir; bu yüzden hata durumunda liste hiç gösterilmez. Kontrol yanıtının tamamı okunamıyorsa da aynı yol izlenir: 26 madde topluca "eksik" ya da "tamam" sayılmaz. |
 | D31 | Yeniden kontrol (`islem: "kontrol"`) hem transkripti hem düzenlenmiş notu kanıt sayar; olgular ilk üretimden taşınır ve sunucuda yeniden temizlenir | Hekim görüşmeden sonra nota bilgi ekleyebilir ("alerji: yok, sonradan soruldu"); bu eksikliği kapatmalıdır. Olgular nottan yeniden çıkarılmaz çünkü onlar görüşmenin olgularıdır. |
 
+| D32 | **Dışa aktarım: panoya kopyala ve .txt indir, başka biçim yok.** Panoya not olduğu gibi gider. İndirilen dosyanın ilk satırı "ANAMNEZ NOTU TASLAĞI — … gözden geçirilmeden kullanılamaz", ikinci satırı tarihtir. Dosya adı yalnızca tarih taşır (`anamnez-taslagi-2026-11-14.txt`). | Biçim kullanıcının kararı. Başlık satırı benim varsayımım: dosya ekrandan ayrılınca "taslak" çerçevesini kaybeder, 4. kural gereği çerçeveyi kendisi taşımalı. Pano farklı: hekim onu başka bir sisteme yapıştıracak, başına satır eklemek işini zorlaştırır ve yapıştırdığı yerde zaten düzenliyor. İstenirse başlık `src/lib/disaAktarim.ts` içinde tek satırla kalkar. |
+| D33 | Sahte modda **hem pano hem dosya** "SAHTE SAĞLAYICI ÇIKTISI — … kullanmayın" satırıyla başlar | Sahte çıktı ekrandan çıkarken etiketini de götürmeli; aksi halde uyarı şeridi yalnızca ekranı korur. |
+| D34 | Not düzenlenince sağ panel "liste eski nota ait olabilir" der ve "Tekrar kontrol et" düğmesi öne çıkar; liste kendi kendine değişmez | D5'in (elle yeniden kontrol) arayüzdeki karşılığı. Elle tetikleme, eskimiş bir listenin güncelmiş gibi görünmesi riskini doğurur; uyarı bunu kapatır. |
+| D35 | Dışa aktarım tamamen tarayıcıda yapılır; sunucuya istek gitmez. Uygulama `localStorage`, `sessionStorage` ya da çerez kullanmaz | Not sunucuya ikinci kez gitmesin diye. Depo kullanılmaması 3. kuralın tarayıcı tarafı: sayfa kapanınca hiçbir şey kalmaz. Bedeli: yanlışlıkla kapatılan sekmede not kaybolur; arayüz bunu not alanının altında söylüyor ve "Yeni muayene" onay istiyor. |
+
 ### Ses kurulumu
 Tipik muayene **10 dakika**, mikrofon yaklaşık **1 metre** uzakta. Çalışır ama
 sınırda. Adım 3'te gerçek kurulumla test edilip transkript birlikte okunacak.
@@ -161,7 +166,7 @@ clinical-mvp/
       SahteSerit.tsx      # sahte sağlayıcı uyarı şeridi + vaka seçici [VAR]
       NoteEditor.tsx      # sol panel, düzenlenebilir               [VAR]
       GapPanel.tsx        # sağ panel: kritik / diğer / değerlendirilmedi [VAR]
-      Disclaimer.tsx      # "taslak, hekim onayı gerekir"           [Adım 7]
+      Disclaimer.tsx      # "bu araç tanı koymaz" çerçevesi         [VAR]
     lib/
       stt.ts              # transcribe(audio) — değiştirme noktası  [VAR]
       saglayici.ts        # SAGLAYICI seçici + Azure ayarları       [VAR]
@@ -169,6 +174,7 @@ clinical-mvp/
       hata.ts             # güvenli hata sınıfları (D20)            [VAR]
       yanit.ts            # no-store başlıklı API yanıtları         [VAR]
       sabitler.ts         # sunucu ve tarayıcının ortak sabitleri   [VAR]
+      disaAktarim.ts      # panoya kopyala, .txt indir (tarayıcıda) [VAR]
       llm.ts              # generateNote(), checkCompleteness()     [VAR]
       prompts.ts          # aktif şablondan prompt üretir           [VAR]
       degerlendirme.ts    # saf kod kurallar: D3/D14 zorlaması, sıralama [VAR]
@@ -235,7 +241,7 @@ sonucu bugünün sonucudur, yarının garantisi değil.
 | 4 | `stt.ts` + `/api/transcribe` | Türkçe konuşma → ekranda transkript | **Tamam (sahte sağlayıcıyla).** Azure yolu yazılı, çalıştırılmadı |
 | 5 | `llm.ts` generateNote + `/api/analyze` | Sol panelde yapılandırılmış not | **Tamam (sahte sağlayıcıyla).** Azure yolu yazılı, çalıştırılmadı |
 | 6 | Eksiklik kontrolü + sağ panel | Gerekçeli eksikler listesi; ayrıca 5. kuralın elle kontrolü (sorulmayan başlık olumsuza dönüşmüyor) | **Tamam (sahte sağlayıcıyla).** Doğrulama sonucu §10. Gerçek modelle doğrulama Azure'u bekliyor |
-| 7 | Düzenle / kopyala / indir / tekrar kontrol / uyarı metinleri | Uçtan uca tam döngü | |
+| 7 | Düzenle / kopyala / indir / tekrar kontrol / uyarı metinleri | Uçtan uca tam döngü | **Tamam** |
 | 8 | Gizlilik sıkılaştırma ve denetim | Kontrol listesi: geçici dosya yok, log yok, anahtar paketle gitmiyor | |
 
 ---
