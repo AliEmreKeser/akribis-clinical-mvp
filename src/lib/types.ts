@@ -65,6 +65,12 @@ export interface AnalizYaniti {
   degerlendirilmeyenler: Degerlendirilmeyen[];
   degerlendirilenSayisi: number;
   toplamMaddeSayisi: number;
+  /**
+   * Doluysa eksiklik kontrolü ÇALIŞMADI ve "eksikler" boş gelir. Boş liste
+   * bu durumda "eksik yok" demek değildir; arayüz listeyi değil bu mesajı
+   * gösterir.
+   */
+  kontrolHatasi: string | null;
 }
 
 /** API hata gövdesi. Hiçbir zaman ses, transkript ya da not içeriği taşımaz. */

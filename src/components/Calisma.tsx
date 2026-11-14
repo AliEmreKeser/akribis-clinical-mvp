@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 
+import GapPanel from "@/components/GapPanel";
 import NoteEditor from "@/components/NoteEditor";
 import Recorder, { type BitmisKayit } from "@/components/Recorder";
 import SahteSerit, {
@@ -19,7 +20,7 @@ import type {
 /* ---------------------------------------------------------------------------
  * ÇALIŞMA ALANI
  *
- * Kayıttan nota akışı yürütür. Ses, transkript ve not yalnızca bu bileşenin
+ * Kayıttan nota ve eksiklik kontrolüne akışı yürütür. Ses, transkript ve not yalnızca bu bileşenin
  * belleğinde durur; tarayıcı deposuna (localStorage vb.) hiçbir şey yazılmaz,
  * konsola hiçbir şey basılmaz.
  *
@@ -81,7 +82,7 @@ function jsonIstegi(govde: unknown): RequestInit {
 
 const ISLEM_METNI: Record<Exclude<Islem, "yok">, string> = {
   transkripsiyon: "1 / 2 — Kayıt yazıya dökülüyor…",
-  analiz: "2 / 2 — Not taslağı hazırlanıyor…",
+  analiz: "2 / 2 — Not taslağı ve eksiklik kontrolü hazırlanıyor…",
 };
 
 export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
@@ -108,7 +109,7 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
     setIslem("analiz");
     const sonuc = await istek<AnalizYaniti>(
       "/api/analyze",
-      jsonIstegi({ transkript: metin }),
+      jsonIstegi({ islem: "uret", transkript: metin }),
     );
     setAnaliz(sonuc);
     setNotMetni(sonuc.not ?? "");
@@ -236,12 +237,15 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
       )}
 
       {analiz && (
-        <NoteEditor
-          deger={notMetni}
-          onDegis={setNotMetni}
-          sahte={analiz.saglayici === "mock"}
-          kilitli={mesgul}
-        />
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <NoteEditor
+            deger={notMetni}
+            onDegis={setNotMetni}
+            sahte={analiz.saglayici === "mock"}
+            kilitli={mesgul}
+          />
+          <GapPanel analiz={analiz} />
+        </div>
       )}
 
       {transkript !== null && (

@@ -1,6 +1,9 @@
 import "server-only";
 
-import type { AnamnezSablonu } from "@/config/anamnez.config";
+import type {
+  AnamnezSablonu,
+  KontrolMaddesi,
+} from "@/config/anamnez.config";
 import {
   MODEL_HATASI_TRANSKRIPTI,
   SENTETIK_VAKALAR,
@@ -68,5 +71,48 @@ export async function sahteNot(
         "Sahte sağlayıcı: bu transkript için hazır örnek çıktı yok.",
     },
     olgular: {},
+  };
+}
+
+/**
+ * Kontrol adımının sahte karşılığı. Örnek vakada "kapsanmadı" diye yazılı
+ * maddeleri öyle, geri kalanını "kapsandi" döndürür. Notun içeriğine bakmaz:
+ * notu düzenleyip yeniden kontrol etmek sahte modda sonucu değiştirmez.
+ */
+export async function sahteKontrol(
+  transkript: string,
+  maddeler: KontrolMaddesi[],
+): Promise<unknown> {
+  await sahteGecikme();
+
+  if (transkript === MODEL_HATASI_TRANSKRIPTI) {
+    // Bozuk model: ilk maddeyi kapsanmış sayar, ikincisine geçersiz bir
+    // durum verir, geri kalan maddeleri hiç döndürmez, üstüne listede
+    // olmayan bir madde uydurur.
+    return {
+      sonuclar: [
+        { id: maddeler[0]?.id, durum: "kapsandi", gerekce: "" },
+        { id: maddeler[1]?.id, durum: "ilgisiz", gerekce: "Bu vakada gerekmez." },
+        { id: "uydurma-madde", durum: "eksik", gerekce: "Listede olmayan madde." },
+      ],
+    };
+  }
+
+  const vaka = SENTETIK_VAKALAR.find((v) => v.transkript === transkript);
+  if (!vaka) {
+    return {
+      sonuclar: maddeler.map((m) => ({
+        id: m.id,
+        durum: "belirsiz",
+        gerekce: "Sahte sağlayıcı: bu transkript için hazır örnek çıktı yok.",
+      })),
+    };
+  }
+
+  return {
+    sonuclar: maddeler.map((m) => {
+      const isaret = vaka.sahteKontrol.find((k) => k.id === m.id);
+      return isaret ?? { id: m.id, durum: "kapsandi", gerekce: "" };
+    }),
   };
 }

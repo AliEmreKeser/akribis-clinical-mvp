@@ -1,12 +1,15 @@
 import "server-only";
 
-import type { AnamnezSablonu } from "@/config/anamnez.config";
+import type {
+  AnamnezSablonu,
+  KontrolMaddesi,
+} from "@/config/anamnez.config";
 import { sablonKosullari } from "@/lib/degerlendirme";
 import { SaglayiciHatasi, type Asama } from "@/lib/hata";
-import { notPromptu, type Prompt } from "@/lib/prompts";
+import { kontrolPromptu, notPromptu, type Prompt } from "@/lib/prompts";
 import { aktifSaglayici, azureAyarlari } from "@/lib/saglayici";
-import { sahteNot } from "@/lib/sahte";
-import type { NotCiktisi } from "@/lib/types";
+import { sahteKontrol, sahteNot } from "@/lib/sahte";
+import type { HamSonuc, NotCiktisi } from "@/lib/types";
 
 /* ---------------------------------------------------------------------------
  * LLM ÇAĞRILARI — sağlayıcı değiştirme noktası
@@ -56,6 +59,52 @@ export async function generateNote(
   }
 
   return { bolumler, olgular };
+}
+
+/* ---------------------------------------------------------------------------
+ * 2. ÇAĞRI — eksiklik kontrolü
+ *
+ * "maddeler" değerlendirilecek maddelerin TAMAMIDIR; seçimi kod yaptı.
+ * Dönen ham sonuçlar burada yalnızca biçim olarak temizlenir. Atlanan ya da
+ * geçersiz sonuçların ne olacağına sonuclariBirlestir() karar verir (D3).
+ * ------------------------------------------------------------------------- */
+export async function checkCompleteness(girdi: {
+  transkript: string;
+  not: string;
+  maddeler: KontrolMaddesi[];
+  sablon: AnamnezSablonu;
+}): Promise<HamSonuc[]> {
+  if (girdi.maddeler.length === 0) return [];
+
+  const ham =
+    aktifSaglayici() === "mock"
+      ? await sahteKontrol(girdi.transkript, girdi.maddeler)
+      : await azureJson(
+          kontrolPromptu(
+            girdi.sablon,
+            girdi.maddeler,
+            girdi.transkript,
+            girdi.not,
+          ),
+          "kontrol",
+        );
+
+  // Yanıtın tamamı okunamıyorsa bu bir hatadır; 26 maddeyi sessizce "eksik"
+  // ya da "tamam" saymak yerine kontrolün çalışmadığı söylenir.
+  if (!nesneMi(ham) || !Array.isArray(ham.sonuclar)) {
+    throw new SaglayiciHatasi("kontrol");
+  }
+
+  const sonuclar: HamSonuc[] = [];
+  for (const oge of ham.sonuclar as unknown[]) {
+    if (!nesneMi(oge) || typeof oge.id !== "string") continue;
+    sonuclar.push({
+      id: oge.id,
+      durum: typeof oge.durum === "string" ? oge.durum : "",
+      gerekce: typeof oge.gerekce === "string" ? oge.gerekce : "",
+    });
+  }
+  return sonuclar;
 }
 
 /* ---------------------------------------------------------------------------
