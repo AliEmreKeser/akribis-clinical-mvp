@@ -70,7 +70,7 @@ Tek bir Next.js uygulaması (App Router), TypeScript, Tailwind. Backend için AP
 route'ları. Ayrı sunucu yok, veritabanı yok. Yerelde `npm run dev` ile çalışır.
 Deployment kurulumu henüz yapılmayacak.
 
-Kurulu sürümler: Next.js 16.4.0, React 19.3.0, Tailwind 4, TypeScript.
+Kurulu sürümler: Next.js 16.4.6, React 19.3.0, Tailwind 4, TypeScript.
 
 STT tek bir `transcribe(audio): Promise<string>` fonksiyonunun arkasında
 (`src/lib/stt.ts`), sağlayıcı başka hiçbir yere dokunmadan değiştirilebilsin
@@ -106,6 +106,8 @@ diye. LLM çağrıları için aynı ayrım (`src/lib/llm.ts`).
 | D19 | Sahte modda örnek vaka, yüklenen dosyanın **adıyla** seçilir (`sahte-vaka--<kimlik>.webm`) | `transcribe(audio)` imzasına parametre eklememek için. Sahte sağlayıcı sesin içeriğine bakmaz; dosya adı yoksa ilk vakayı döndürür. |
 | D20 | **Hata mesajları iki güvenli sınıftan gelir** (`src/lib/hata.ts`): `YapilandirmaHatasi` (yalnızca değişken *adı* söyler) ve `SaglayiciHatasi` (yalnızca aşama + HTTP durum kodu). Bunların dışındaki her hata tek sabit cümleye iner. Sağlayıcının hata gövdesi **hiç okunmaz**. | 3. değişmez kuralın hata yolundaki karşılığı. Azure hata gövdeleri gönderilen içeriği geri taşıyabilir. HTTP kodu içerik taşımaz ama Azure'a geçiş gününde çok işe yarar: 401 anahtar, 404 deployment adı, 429 kota. |
 | D21 | Transkripsiyon sözcük ipucu koda gömülü değil, **aktif şablonun başlıklarından türetiliyor** | D9 ile aynı gerekçe: şablon değişince ipucu da değişmeli. İlaç adları gibi daha zengin bir sözlük gerekirse yeri config'tir (yeni bir alan olarak); hekim incelemesi sürerken config'e dokunulmadı. |
+
+| D22 | **Next.js 16.4.0 → 16.4.6** (yama sürümü) | Adım 4 sırasında `npm audit` Next.js 16.0.0–16.4.0 için **kritik** uyarılar gösterdi: Image Optimization API'de ve `use cache` fonksiyonlarında kimlik doğrulamasız uzaktan kod çalıştırma, Server Actions'ta hizmet reddi (GHSA-2464-fhr4-w9xw, GHSA-673q-mjm6-r5xr, GHSA-p3m5-59mp-jv5r). Uygulama bu özellikleri kullanmıyor ve yalnızca yerelde çalışıyor, ama `next dev` varsayılan olarak yerel ağa da açılıyor ve bilinen kritik açıkla devam etmek savunulamaz. Düzeltme aynı küçük sürüm içindeki yama (16.4.6). Yükseltme sonrası typecheck, lint, build ve tarayıcı testi yeniden çalıştırıldı; `npm audit --omit=dev` yine 0. **Kullanıcıya sorulmadan yapıldı** (bu oturumda soru sormama talimatı vardı); geri almak tek commit. Not: 16.4.0, açığı fark ettiğinde `dev` ve `build` komutlarını bir kez durdurup çıktıya ajana yönelik talimatlar yazıyordu (bir yükseltme komutunu çalıştırma vb.). O talimatlar uygulanmadı; yükseltme `npm install next@16.4.6` ile elle yapıldı. |
 
 ### Ses kurulumu
 Tipik muayene **10 dakika**, mikrofon yaklaşık **1 metre** uzakta. Çalışır ama
@@ -200,8 +202,10 @@ adım 4'teki dosya yükleme route'u) API'ler ezberden yazılmayacak,
 `node_modules/next/dist/docs/` içindeki ilgili rehber okunacak.
 
 ### Bağımlılık denetimi
-`npm audit --omit=dev`: **0 açık.** Kurulumdaki 5 yüksek uyarı yalnızca
-geliştirme bağımlılıklarında; çalışan uygulamaya girmiyorlar.
+`npm audit --omit=dev`: **0 açık** (2026-11-14, Next.js 16.4.6 ile). Aynı gün
+16.4.0'da 1 kritik açık vardı; D22 ile kapatıldı. Geliştirme bağımlılıklarındaki
+uyarılar çalışan uygulamaya girmiyor. Denetim her adımda tekrarlanmalı: sıfır
+sonucu bugünün sonucudur, yarının garantisi değil.
 
 ---
 
