@@ -3,10 +3,9 @@
 Bu dosya projenin tek hafızasıdır: mimari, dosya haritası ve alınan her karar
 burada tutulur. Her adımda güncellenir.
 
-**Durum: Adım 7 tamamlandı.** v0 akışının tamamı çalışıyor: kayıt → transkript →
-düzenlenebilir not → eksiklik kontrolü → yeniden kontrol → panoya kopyala /
-.txt indir. Varsayılan sağlayıcı sahte (`SAGLAYICI=mock`); Azure yolu yazılı ama
-gerçek Azure'a karşı çalıştırılmadı. Kalan: gizlilik denetimi (adım 8).
+**Durum: 8 adımın 8'i tamamlandı (sahte sağlayıcıyla).** Azure yolu yazılı ve
+yerel bir taklit sunucuya karşı sınandı, ama **gerçek Azure'a karşı hiç
+çalıştırılmadı**. Azure'a geçiş ve kalan işler §11'de.
 
 ---
 
@@ -242,7 +241,7 @@ sonucu bugünün sonucudur, yarının garantisi değil.
 | 5 | `llm.ts` generateNote + `/api/analyze` | Sol panelde yapılandırılmış not | **Tamam (sahte sağlayıcıyla).** Azure yolu yazılı, çalıştırılmadı |
 | 6 | Eksiklik kontrolü + sağ panel | Gerekçeli eksikler listesi; ayrıca 5. kuralın elle kontrolü (sorulmayan başlık olumsuza dönüşmüyor) | **Tamam (sahte sağlayıcıyla).** Doğrulama sonucu §10. Gerçek modelle doğrulama Azure'u bekliyor |
 | 7 | Düzenle / kopyala / indir / tekrar kontrol / uyarı metinleri | Uçtan uca tam döngü | **Tamam** |
-| 8 | Gizlilik sıkılaştırma ve denetim | Kontrol listesi: geçici dosya yok, log yok, anahtar paketle gitmiyor | |
+| 8 | Gizlilik sıkılaştırma ve denetim | Kontrol listesi: geçici dosya yok, log yok, anahtar paketle gitmiyor | **Tamam.** Sonuç §11 |
 
 ---
 
@@ -337,4 +336,63 @@ bildiriyor):
    aynısı, özellikle vaka 2'de alerji.
 3. Modelin "belirsiz" ile "eksik" ayrımını kapsama metinlerine göre tutarlı
    yapıp yapmadığı (ör. yalnızca "içiyorum" → belirsiz).
+
+---
+
+## 11. Adım 8 — gizlilik denetimi ve Azure'a geçiş (2026-11-14)
+
+### Sıkılaştırmalar (D36)
+- `npm run dev` / `start` artık **yalnızca 127.0.0.1** dinliyor. Önceden
+  `next dev` yerel ağa da açıktı (`Network: http://192.168.x.x:3000`); aynı
+  wifi'daki biri kimlik doğrulamasız API'ye ulaşabilirdi.
+- Rotalar başka siteden gelen isteği reddediyor (`Sec-Fetch-Site`, 403) ve
+  gövdeyi okumadan boyut sınırı uyguluyor (413).
+- Güvenlik başlıkları: X-Frame-Options, nosniff, Referrer-Policy,
+  Permissions-Policy (mikrofon yalnızca bu sayfa).
+- Next.js telemetrisi npm komutlarında kapalı. Not alanında tarayıcı yazım
+  denetimi kapalı.
+
+### Denetim sonucu
+| Kontrol | Sonuç |
+|---|---|
+| `src` içinde `console.*` | 0 |
+| Diske yazma (`fs`, `writeFile`, `tmpdir`) | 0 — ses ve transkript yalnızca bellekte |
+| `NEXT_PUBLIC_` değişkeni | 0 |
+| localStorage / sessionStorage / çerez | 0 (tarayıcıda da ölçüldü: 0/0/0) |
+| İstemci paketinde anahtar adı ya da vaka metni | 0 dosya |
+| Sunucu günlüğü (dev, adım 4–7 boyunca) | yalnızca yöntem/yol/durum kodu; içerik izi 0 |
+| Sunucu günlüğü (üretim derlemesi, azure modu, hata dahil) | 5 satır, içerik izi 0 |
+| Sağlayıcı hata gövdesi içerik yansıtınca | istemciye yalnızca aşama + HTTP kodu gitti, sızıntı 0 |
+| `npm audit --omit=dev` | 0 açık (Next.js 16.4.6) |
+
+### Azure yolu neye karşı sınandı
+Yerel bir taklit sunucuya karşı (repo dışında): istek adresi, `api-key`
+başlığı, `language=tr`, sözcük ipucu, dosya adı, JSON modu, yanıt ayrıştırma
+ve hata yolu doğru çalıştı; `npm run dogrula` bu yoldan da geçti. Bu, kodun
+Azure hakkındaki **varsayımlarını** doğrular, Azure'un kendisini değil.
+
+### Azure bilgisi geldiğinde
+Kod değişmez. `.env.local` oluşturulur (`cp .env.example .env.local`) ve altı
+satır doldurulur: `SAGLAYICI=azure`, `AZURE_OPENAI_ENDPOINT`,
+`AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_API_VERSION`,
+`AZURE_OPENAI_TRANSCRIBE_DEPLOYMENT`, `AZURE_OPENAI_CHAT_DEPLOYMENT`. Sonra
+sunucu yeniden başlatılır ve `npm run dogrula` çalıştırılır.
+
+Kod değişikliği gerektirebilecek üç varsayım:
+1. `src/lib/llm.ts` → `temperature: 0`. Deployment bir akıl yürütme modeliyse
+   Azure bu satırı reddeder (400); satır silinir.
+2. `src/lib/llm.ts` → `response_format: { type: "json_object" }`. Çok eski bir
+   API sürümünde desteklenmeyebilir.
+3. `src/lib/stt.ts` ve `llm.ts` → adres biçimi
+   `/openai/deployments/<ad>/...?api-version=...`. Kaynak yeni "v1" adres
+   biçimini gerektiriyorsa iki `adres` satırı değişir.
+
+### Yapılmayanlar ve açık kalanlar
+- Gerçek modelle 5. kural ve D3 doğrulaması (§10).
+- `SAGLAYICI=azure` iken eksik değişken ve yanlış `SAGLAYICI` değeri
+  mesajları yazıldı ama bu oturumda elle denenmedi.
+- Adım 8 değişikliklerinden sonra tarayıcı testi yeniden koşulmadı (API
+  düzeyinde sınandı).
+- İçerik güvenlik politikası (CSP) eklenmedi.
+- Kullanıcının ses testi ve hekimin config incelemesi sürüyor.
 

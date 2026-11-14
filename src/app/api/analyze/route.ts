@@ -13,7 +13,7 @@ import { kullaniciMesaji } from "@/lib/hata";
 import { checkCompleteness, generateNote } from "@/lib/llm";
 import { aktifSaglayici } from "@/lib/saglayici";
 import type { AnalizYaniti, Eksik, Saglayici } from "@/lib/types";
-import { hataYaniti, jsonYanit } from "@/lib/yanit";
+import { boyutReddi, hataYaniti, jsonYanit, kaynakReddi } from "@/lib/yanit";
 
 /* ---------------------------------------------------------------------------
  * POST /api/analyze
@@ -46,6 +46,10 @@ function metinMi(deger: unknown): deger is string {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  // Transkript + not, karakter başına en çok 4 bayt.
+  const ret = kaynakReddi(request) ?? boyutReddi(request, AZAMI_KARAKTER * 8);
+  if (ret) return ret;
+
   let govde: Record<string, unknown>;
   try {
     const ham: unknown = await request.json();

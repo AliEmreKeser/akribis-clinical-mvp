@@ -2,7 +2,7 @@ import { kullaniciMesaji } from "@/lib/hata";
 import { aktifSaglayici } from "@/lib/saglayici";
 import { transcribe } from "@/lib/stt";
 import type { TranskripsiyonYaniti } from "@/lib/types";
-import { hataYaniti, jsonYanit } from "@/lib/yanit";
+import { boyutReddi, hataYaniti, jsonYanit, kaynakReddi } from "@/lib/yanit";
 
 /* ---------------------------------------------------------------------------
  * POST /api/transcribe — ses -> transkript
@@ -15,6 +15,10 @@ import { hataYaniti, jsonYanit } from "@/lib/yanit";
 const AZAMI_BOYUT = 25 * 1024 * 1024;
 
 export async function POST(request: Request): Promise<Response> {
+  // Form sarmalayıcısı için küçük bir pay bırakılır.
+  const ret = kaynakReddi(request) ?? boyutReddi(request, AZAMI_BOYUT + 64 * 1024);
+  if (ret) return ret;
+
   try {
     const saglayici = aktifSaglayici();
 
