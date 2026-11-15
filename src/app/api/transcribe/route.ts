@@ -1,7 +1,8 @@
-import { kullaniciMesaji } from "@/lib/hata";
+import { durumKodu, kullaniciMesaji } from "@/lib/hata";
 import { aktifSaglayici } from "@/lib/saglayici";
 import { transcribe } from "@/lib/stt";
 import type { TranskripsiyonYaniti } from "@/lib/types";
+import { sinirli, zamanAsimiSn } from "@/lib/zamanAsimi";
 import { boyutReddi, hataYaniti, jsonYanit, kaynakReddi } from "@/lib/yanit";
 
 /* ---------------------------------------------------------------------------
@@ -40,7 +41,12 @@ export async function POST(request: Request): Promise<Response> {
       return hataYaniti(415, "Gönderilen dosya bir ses kaydı değil.");
     }
 
-    const transkript = await transcribe(ses);
+    const transkript = await sinirli(
+      "transkripsiyon",
+      zamanAsimiSn("transkripsiyon"),
+      request.signal,
+      () => transcribe(ses),
+    );
     if (transkript.length === 0) {
       return hataYaniti(
         422,
@@ -52,6 +58,6 @@ export async function POST(request: Request): Promise<Response> {
     return jsonYanit(yanit);
   } catch (hata) {
     // Hatanın kendi mesajı kullanılmaz; yalnızca güvenli, sabit bir cümle döner.
-    return hataYaniti(500, kullaniciMesaji(hata, "transkripsiyon"));
+    return hataYaniti(durumKodu(hata), kullaniciMesaji(hata, "transkripsiyon"));
   }
 }

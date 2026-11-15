@@ -10,6 +10,7 @@ import {
   type SentetikVaka,
 } from "@/fixtures/vakalar";
 import { SAHTE_DOSYA_ONEKI } from "@/lib/sabitler";
+import { etkinSinyal } from "@/lib/zamanAsimi";
 
 /* ---------------------------------------------------------------------------
  * SAHTE SAĞLAYICI
@@ -24,7 +25,21 @@ import { SAHTE_DOSYA_ONEKI } from "@/lib/sabitler";
 
 /** Akışın aşamaları ekranda görülebilsin diye kısa, sabit bir bekleme. */
 export function sahteGecikme(ms = 600): Promise<void> {
-  return new Promise((coz) => setTimeout(coz, ms));
+  // Gerçek sağlayıcı gibi iptal sinyaline uyar: süre dolarsa ya da istemci
+  // iptal ederse bekleme yarıda kesilir.
+  const sinyal = etkinSinyal();
+  return new Promise((coz, reddet) => {
+    if (sinyal?.aborted) return reddet(new Error("iptal"));
+    const zamanlayici = setTimeout(coz, ms);
+    sinyal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(zamanlayici);
+        reddet(new Error("iptal"));
+      },
+      { once: true },
+    );
+  });
 }
 
 function vakayiBul(dosyaAdi: string): SentetikVaka {

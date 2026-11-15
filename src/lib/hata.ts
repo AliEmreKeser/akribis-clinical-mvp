@@ -57,11 +57,47 @@ function guvenliMesaj(asama: Asama, httpDurumu?: number): string {
 }
 
 /**
+ * Aşama, kendisine ayrılan süre içinde bitmedi. İçerideki sağlayıcı isteği
+ * de iptal edildi. Mesaj yalnızca aşamayı ve süreyi söyler.
+ */
+export class ZamanAsimiHatasi extends Error {
+  constructor(
+    readonly asama: Asama,
+    readonly sureSn: number,
+  ) {
+    super(
+      `${ASAMA_ADLARI[asama]} ${sureSn} saniye içinde tamamlanmadı ve iptal edildi. Tekrar deneyebilirsiniz.`,
+    );
+    this.name = "ZamanAsimiHatasi";
+  }
+}
+
+/** İstemci isteği kendisi iptal etti (hekim "İptal et"e bastı ya da sayfadan ayrıldı). */
+export class IptalHatasi extends Error {
+  constructor(readonly asama: Asama) {
+    super(`${ASAMA_ADLARI[asama]} iptal edildi.`);
+    this.name = "IptalHatasi";
+  }
+}
+
+/** Hatanın HTTP durum kodu. Zaman aşımı 504, istemci iptali 499, geri kalanı 500. */
+export function durumKodu(hata: unknown): number {
+  if (hata instanceof ZamanAsimiHatasi) return 504;
+  if (hata instanceof IptalHatasi) return 499;
+  return 500;
+}
+
+/**
  * Herhangi bir hatayı kullanıcıya gösterilebilir tek bir cümleye çevirir.
  * Tanınmayan hataların kendi mesajı ASLA kullanılmaz.
  */
 export function kullaniciMesaji(hata: unknown, asama: Asama): string {
-  if (hata instanceof YapilandirmaHatasi || hata instanceof SaglayiciHatasi) {
+  if (
+    hata instanceof YapilandirmaHatasi ||
+    hata instanceof SaglayiciHatasi ||
+    hata instanceof ZamanAsimiHatasi ||
+    hata instanceof IptalHatasi
+  ) {
     return hata.message;
   }
   return `${ASAMA_ADLARI[asama]} başarısız oldu.`;

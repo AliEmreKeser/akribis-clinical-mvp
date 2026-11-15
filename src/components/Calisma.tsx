@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import GapPanel from "@/components/GapPanel";
 import NoteEditor from "@/components/NoteEditor";
@@ -42,6 +42,9 @@ function uzanti(bicim: string): string {
   return "webm";
 }
 
+/** Kullanıcı işlemi "İptal et" ile kendisi durdurdu. */
+class KullaniciIptali extends Error {}
+
 /**
  * API çağrısı. Başarısızlıkta yalnızca sunucunun gönderdiği güvenli cümleyi
  * ya da buradaki sabit metni taşıyan bir hata fırlatır.
@@ -51,6 +54,7 @@ async function istek<T>(adres: string, secenekler: RequestInit): Promise<T> {
   try {
     yanit = await fetch(adres, { ...secenekler, cache: "no-store" });
   } catch {
+    if (secenekler.signal?.aborted) throw new KullaniciIptali();
     throw new Error(
       "Sunucuya ulaşılamadı. Uygulamanın çalıştığından emin olup tekrar deneyin.",
     );
@@ -86,13 +90,42 @@ const ISLEM_METNI: Record<Exclude<Islem, "yok">, string> = {
   kontrol: "Düzenlenen not yeniden kontrol ediliyor…",
 };
 
+/** İptal sonrası ne kaldığını söyleyen mesaj. Hiçbir iptal veri kaybettirmez. */
+const IPTAL_METNI: Record<Exclude<Islem, "yok">, string> = {
+  transkripsiyon:
+    "İşlem iptal edildi. Kayıt silinmedi; \"Notu oluştur\" ile tekrar deneyebilirsiniz.",
+  analiz:
+    "İşlem iptal edildi. Transkript duruyor; \"Notu yeniden dene\" ile tekrar deneyebilirsiniz.",
+  kontrol: "Yeniden kontrol iptal edildi. Not değişmedi.",
+};
+
+type Bildirim = { tur: "hata" | "bilgi"; metin: string };
+
 export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
   const sahteMod = saglayici === "mock";
 
   const [kayit, setKayit] = useState<BitmisKayit | null>(null);
   const [kayitAnahtari, setKayitAnahtari] = useState(0);
   const [islem, setIslem] = useState<Islem>("yok");
-  const [hata, setHata] = useState<string | null>(null);
+  const [bildirim, setBildirim] = useState<Bildirim | null>(null);
+  /** Süren isteğin iptal düğmesi. Aynı anda en çok bir istek vardır. */
+  const iptalRef = useRef<AbortController | null>(null);
+  /** İptal mesajının hangi aşamayı anlatacağı. */
+  const iptalEdilenIslem = useRef<Exclude<Islem, "yok">>("transkripsiyon");
+
+  const yeniIptal = useCallback((): AbortSignal => {
+    const denetleyici = new AbortController();
+    iptalRef.current = denetleyici;
+    return denetleyici.signal;
+  }, []);
+
+  /**
+   * Süren isteği durdurur. Sunucu da bağlantının kesildiğini görür ve
+   * sağlayıcıya giden isteği iptal eder.
+   */
+  const iptalEt = useCallback(() => {
+    iptalRef.current?.abort();
+  }, []);
   const [transkript, setTranskript] = useState<string | null>(null);
   const [analiz, setAnaliz] = useState<AnalizYaniti | null>(null);
   const [notMetni, setNotMetni] = useState("");
@@ -104,29 +137,31 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
 
   const kayitDegisti = useCallback((yeni: BitmisKayit | null) => {
     setKayit(yeni);
-    setHata(null);
+    setBildirim(null);
   }, []);
 
   /** Transkriptten not üretir. Ses gerekmez. */
   const analizEt = useCallback(async (metin: string) => {
     setIslem("analiz");
-    const sonuc = await istek<AnalizYaniti>(
-      "/api/analyze",
-      jsonIstegi({ islem: "uret", transkript: metin }),
-    );
+    iptalEdilenIslem.current = "analiz";
+    const sonuc = await istek<AnalizYaniti>("/api/analyze", {
+      ...jsonIstegi({ islem: "uret", transkript: metin }),
+      signal: yeniIptal(),
+    });
     setAnaliz(sonuc);
     setNotMetni(sonuc.not ?? "");
     setKontrolEdilenNot(sonuc.not ?? "");
-  }, []);
+  }, [yeniIptal]);
 
   const notuOlustur = useCallback(async () => {
-    setHata(null);
+    setBildirim(null);
     try {
       let metin = transkript;
 
       if (metin === null) {
         if (!kayit) return;
         setIslem("transkripsiyon");
+        iptalEdilenIslem.current = "transkripsiyon";
 
         const dosyaAdi = sahteMod
           ? `${SAHTE_DOSYA_ONEKI}${sahteVakaId}.${uzanti(kayit.bicim)}`
@@ -137,6 +172,7 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
         const sonuc = await istek<TranskripsiyonYaniti>("/api/transcribe", {
           method: "POST",
           body: form,
+          signal: yeniIptal(),
         });
         metin = sonuc.transkript;
         setTranskript(metin);
@@ -149,11 +185,12 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
 
       await analizEt(metin);
     } catch (e) {
-      setHata(e instanceof Error ? e.message : "İşlem başarısız oldu.");
+      setBildirim(bildirimOlustur(e, iptalEdilenIslem.current));
     } finally {
+      iptalRef.current = null;
       setIslem("yok");
     }
-  }, [analizEt, kayit, sahteMod, sahteVakaId, transkript]);
+  }, [analizEt, kayit, sahteMod, sahteVakaId, transkript, yeniIptal]);
 
   /**
    * Hekimin düzenlediği not için eksiklik kontrolünü yeniden çalıştırır.
@@ -161,27 +198,29 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
    */
   const tekrarKontrol = useCallback(async () => {
     if (!analiz || transkript === null) return;
-    setHata(null);
+    setBildirim(null);
     setIslem("kontrol");
+    iptalEdilenIslem.current = "kontrol";
     const gonderilenNot = notMetni;
     try {
-      const sonuc = await istek<AnalizYaniti>(
-        "/api/analyze",
-        jsonIstegi({
+      const sonuc = await istek<AnalizYaniti>("/api/analyze", {
+        ...jsonIstegi({
           islem: "kontrol",
           transkript,
           not: gonderilenNot,
           olgular: analiz.olgular,
         }),
-      );
+        signal: yeniIptal(),
+      });
       setAnaliz(sonuc);
       setKontrolEdilenNot(gonderilenNot);
     } catch (e) {
-      setHata(e instanceof Error ? e.message : "İşlem başarısız oldu.");
+      setBildirim(bildirimOlustur(e, iptalEdilenIslem.current));
     } finally {
+      iptalRef.current = null;
       setIslem("yok");
     }
-  }, [analiz, notMetni, transkript]);
+  }, [analiz, notMetni, transkript, yeniIptal]);
 
   const yeniMuayene = useCallback(() => {
     if (
@@ -198,7 +237,7 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
     setAnaliz(null);
     setNotMetni("");
     setKontrolEdilenNot("");
-    setHata(null);
+    setBildirim(null);
   }, [analiz]);
 
   return (
@@ -229,7 +268,9 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
               >
                 Notu oluştur
               </button>
-              {mesgul && <IslemGostergesi metin={ISLEM_METNI[islem]} />}
+              {mesgul && (
+                <IslemGostergesi metin={ISLEM_METNI[islem]} onIptal={iptalEt} />
+              )}
             </div>
           )}
         </>
@@ -256,16 +297,22 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
           >
             Yeni muayene
           </button>
-          {mesgul && <IslemGostergesi metin={ISLEM_METNI[islem]} />}
+          {mesgul && (
+            <IslemGostergesi metin={ISLEM_METNI[islem]} onIptal={iptalEt} />
+          )}
         </section>
       )}
 
-      {hata && (
+      {bildirim && (
         <p
-          role="alert"
-          className="border-l-[3px] border-red-700 bg-red-50 px-4 py-3 text-sm text-red-900"
+          role={bildirim.tur === "hata" ? "alert" : "status"}
+          className={
+            bildirim.tur === "hata"
+              ? "border-l-[3px] border-red-700 bg-red-50 px-4 py-3 text-sm text-red-900"
+              : "border-l-[3px] border-slate-500 bg-slate-50 px-4 py-3 text-sm text-slate-800"
+          }
         >
-          {hata}
+          {bildirim.metin}
         </p>
       )}
 
@@ -303,14 +350,43 @@ export default function Calisma({ saglayici, sahteVakalar }: CalismaProps) {
   );
 }
 
-function IslemGostergesi({ metin }: { metin: string }) {
+function IslemGostergesi({
+  metin,
+  onIptal,
+}: {
+  metin: string;
+  onIptal: () => void;
+}) {
   return (
-    <span role="status" className="flex items-center gap-2 text-sm text-slate-700">
-      <span
-        aria-hidden
-        className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-teal-700"
-      />
-      {metin}
+    <span className="flex flex-wrap items-center gap-3">
+      <span role="status" className="flex items-center gap-2 text-sm text-slate-700">
+        <span
+          aria-hidden
+          className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-teal-700"
+        />
+        {metin}
+      </span>
+      {/* Muayene sırasında bekleyen hekimin her zaman bir çıkış yolu olmalı. */}
+      <button
+        type="button"
+        onClick={onIptal}
+        className="border border-slate-400 px-3 py-1.5 text-sm text-slate-800 hover:bg-slate-100"
+      >
+        İptal et
+      </button>
     </span>
   );
+}
+
+function bildirimOlustur(
+  e: unknown,
+  islem: Exclude<Islem, "yok">,
+): Bildirim {
+  if (e instanceof KullaniciIptali) {
+    return { tur: "bilgi", metin: IPTAL_METNI[islem] };
+  }
+  return {
+    tur: "hata",
+    metin: e instanceof Error ? e.message : "İşlem başarısız oldu.",
+  };
 }

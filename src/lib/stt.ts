@@ -4,6 +4,7 @@ import { aktifSablon, icerikMaddeleri } from "@/config/anamnez.config";
 import { SaglayiciHatasi } from "@/lib/hata";
 import { aktifSaglayici, azureAyarlari } from "@/lib/saglayici";
 import { sahteTranskript } from "@/lib/sahte";
+import { etkinSinyal } from "@/lib/zamanAsimi";
 
 /* ---------------------------------------------------------------------------
  * TRANSKRİPSİYON — sağlayıcı değiştirme noktası
@@ -64,7 +65,8 @@ async function azureTranskript(audio: File): Promise<string> {
       headers: { "api-key": ayar.apiKey },
       body: govde,
       cache: "no-store",
-      signal: AbortSignal.timeout(180_000),
+      // Süre sınırı ve istemci iptali rotadan gelir (zamanAsimi.ts).
+      signal: etkinSinyal(),
     });
   } catch {
     // Ağ hatası ya da zaman aşımı. Hata nesnesi bilerek kullanılmıyor.

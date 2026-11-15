@@ -10,6 +10,7 @@ import { kontrolPromptu, notPromptu, type Prompt } from "@/lib/prompts";
 import { aktifSaglayici, azureAyarlari } from "@/lib/saglayici";
 import { sahteKontrol, sahteNot } from "@/lib/sahte";
 import type { HamSonuc, NotCiktisi } from "@/lib/types";
+import { etkinSinyal } from "@/lib/zamanAsimi";
 
 /* ---------------------------------------------------------------------------
  * LLM ÇAĞRILARI — sağlayıcı değiştirme noktası
@@ -132,7 +133,8 @@ async function azureJson(prompt: Prompt, asama: Asama): Promise<unknown> {
         temperature: 0,
       }),
       cache: "no-store",
-      signal: AbortSignal.timeout(120_000),
+      // Süre sınırı ve istemci iptali rotadan gelir (zamanAsimi.ts).
+      signal: etkinSinyal(),
     });
   } catch {
     // Ağ hatası ya da zaman aşımı. Hata nesnesi bilerek kullanılmıyor.

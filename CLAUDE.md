@@ -125,6 +125,8 @@ diye. LLM çağrıları için aynı ayrım (`src/lib/llm.ts`).
 | D34 | Not düzenlenince sağ panel "liste eski nota ait olabilir" der ve "Tekrar kontrol et" düğmesi öne çıkar; liste kendi kendine değişmez | D5'in (elle yeniden kontrol) arayüzdeki karşılığı. Elle tetikleme, eskimiş bir listenin güncelmiş gibi görünmesi riskini doğurur; uyarı bunu kapatır. |
 | D35 | Dışa aktarım tamamen tarayıcıda yapılır; sunucuya istek gitmez. Uygulama `localStorage`, `sessionStorage` ya da çerez kullanmaz | Not sunucuya ikinci kez gitmesin diye. Depo kullanılmaması 3. kuralın tarayıcı tarafı: sayfa kapanınca hiçbir şey kalmaz. Bedeli: yanlışlıkla kapatılan sekmede not kaybolur; arayüz bunu not alanının altında söylüyor ve "Yeni muayene" onay istiyor. |
 
+| D37 | **Aşama başına zaman aşımı + kullanıcı iptali.** Transkripsiyon varsayılan 180 sn (`ZAMAN_ASIMI_TRANSKRIPSIYON_SN`), not üretimi ve eksiklik kontrolü **her biri ayrı ayrı** varsayılan 90 sn (`ZAMAN_ASIMI_ANALIZ_SN`). Süre dolunca ya da istemci vazgeçince rota beklemeyi bırakır **ve sağlayıcıya giden istek de iptal edilir** (`src/lib/zamanAsimi.ts`). Yanıt 504 (süre) ya da 499 (iptal); mesaj yalnızca aşamayı ve süreyi söyler. Arayüzde her bekleme göstergesinin yanında "İptal et" var. | Kullanıcı kararı: 8,5 dakikalık takılmanın sebebini aramak yerine davranışı sınırla. **Varsayım:** "config'den tek satır" `.env.local` olarak yorumlandı, çünkü `anamnez.config.ts`'e dokunulmaması istendi ve süre klinik içerik değil, işletim ayarıdır. Geçersiz değer sessizce varsayılana düşmez, hata verir. İptal sinyali sağlayıcı katmanına `AsyncLocalStorage` ile ulaşır; böylece `transcribe(audio)` ve `generateNote(...)` imzaları değişmedi. Kontrol aşaması zaman aşımına uğrarsa not yine döner (D30). Hiçbir iptal veri kaybettirmez: transkripsiyonda kayıt, not üretiminde transkript, yeniden kontrolde not elde kalır. **Doğrulandı:** sahte ve taklit Azure ile 504 mesajları sınırda (0,31 sn / 1,07 sn) dönüyor; taklit Azure hem süre dolunca hem istemci 1 sn'de vazgeçince bağlantının ~1000 ms'de kesildiğini gördü; tarayıcıda üç aşamada iptal denendi. |
+
 ### Ses kurulumu
 Tipik muayene **10 dakika**, mikrofon yaklaşık **1 metre** uzakta. Çalışır ama
 sınırda. Adım 3'te gerçek kurulumla test edilip transkript birlikte okunacak.
@@ -170,7 +172,8 @@ clinical-mvp/
       stt.ts              # transcribe(audio) — değiştirme noktası  [VAR]
       saglayici.ts        # SAGLAYICI seçici + Azure ayarları       [VAR]
       sahte.ts            # sahte sağlayıcı                         [VAR]
-      hata.ts             # güvenli hata sınıfları (D20)            [VAR]
+      hata.ts             # güvenli hata sınıfları (D20, D37)       [VAR]
+      zamanAsimi.ts       # aşama süre sınırı + iptal (D37)         [VAR]
       yanit.ts            # no-store başlıklı API yanıtları         [VAR]
       sabitler.ts         # sunucu ve tarayıcının ortak sabitleri   [VAR]
       disaAktarim.ts      # panoya kopyala, .txt indir (tarayıcıda) [VAR]

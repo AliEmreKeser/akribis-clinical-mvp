@@ -9,10 +9,11 @@ import {
   olgulariTemizle,
   sonuclariBirlestir,
 } from "@/lib/degerlendirme";
-import { kullaniciMesaji } from "@/lib/hata";
+import { durumKodu, kullaniciMesaji } from "@/lib/hata";
 import { checkCompleteness, generateNote } from "@/lib/llm";
 import { aktifSaglayici } from "@/lib/saglayici";
 import type { AnalizYaniti, Eksik, Saglayici } from "@/lib/types";
+import { sinirli, zamanAsimiSn } from "@/lib/zamanAsimi";
 import { boyutReddi, hataYaniti, jsonYanit, kaynakReddi } from "@/lib/yanit";
 
 /* ---------------------------------------------------------------------------
@@ -69,15 +70,20 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   let saglayici: Saglayici;
+  let sureSn: number;
   let sablon: AnamnezSablonu;
   let notMetni: string;
   let olgular: Record<string, boolean>;
   try {
     saglayici = aktifSaglayici();
     sablon = aktifSablon();
+    sureSn = zamanAsimiSn("analiz");
 
     if (islem === "uret") {
-      const notCiktisi = await generateNote(transkript, sablon);
+      const s = sablon;
+      const notCiktisi = await sinirli("not", sureSn, request.signal, () =>
+        generateNote(transkript, s),
+      );
       notMetni = notuMetneCevir(sablon, notCiktisi.bolumler);
       olgular = notCiktisi.olgular;
     } else {
@@ -86,7 +92,7 @@ export async function POST(request: Request): Promise<Response> {
     }
   } catch (hata) {
     // Hatanın kendi mesajı kullanılmaz; yalnızca güvenli, sabit bir cümle döner.
-    return hataYaniti(500, kullaniciMesaji(hata, "not"));
+    return hataYaniti(durumKodu(hata), kullaniciMesaji(hata, "not"));
   }
 
   const { degerlendirilecek, degerlendirilmeyenler } = maddeleriAyir(
@@ -100,12 +106,15 @@ export async function POST(request: Request): Promise<Response> {
   let eksikler: Eksik[] = [];
   let kontrolHatasi: string | null = null;
   try {
-    const hamSonuclar = await checkCompleteness({
+    const girdi = {
       transkript,
       not: notMetni,
       maddeler: degerlendirilecek,
       sablon,
-    });
+    };
+    const hamSonuclar = await sinirli("kontrol", sureSn, request.signal, () =>
+      checkCompleteness(girdi),
+    );
     eksikler = sonuclariBirlestir(degerlendirilecek, hamSonuclar);
   } catch (hata) {
     kontrolHatasi = kullaniciMesaji(hata, "kontrol");
