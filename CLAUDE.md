@@ -358,12 +358,16 @@ bildiriyor):
 | `src` içinde `console.*` | 0 |
 | Diske yazma (`fs`, `writeFile`, `tmpdir`) | 0 — ses ve transkript yalnızca bellekte |
 | `NEXT_PUBLIC_` değişkeni | 0 |
-| localStorage / sessionStorage / çerez | 0 (tarayıcıda da ölçüldü: 0/0/0) |
+| localStorage / sessionStorage / çerez | Kodda kullanım 0 (taramadaki tek eşleşme `Calisma.tsx:24`'teki bir yorum satırı); tarayıcıda ölçülen 0/0/0 |
 | İstemci paketinde anahtar adı ya da vaka metni | 0 dosya |
 | Sunucu günlüğü (dev, adım 4–7 boyunca) | yalnızca yöntem/yol/durum kodu; içerik izi 0 |
 | Sunucu günlüğü (üretim derlemesi, azure modu, hata dahil) | 5 satır, içerik izi 0 |
 | Sağlayıcı hata gövdesi içerik yansıtınca | istemciye yalnızca aşama + HTTP kodu gitti, sızıntı 0 |
 | `npm audit --omit=dev` | 0 açık (Next.js 16.4.6) |
+| Yerel ağ adresinden erişim (127.0.0.1 bağlaması sonrası) | bağlantı yok — yalnızca bu makine |
+| `SAGLAYICI=azur` (yazım hatası) | sayfa ve API: "SAGLAYICI değişkeni tanınmıyor…"; sessizce mock'a düşmüyor |
+| `SAGLAYICI=azure`, değişkenler eksik | sayfa uyarı şeridi olmadan açılıyor (doğru); API: "AZURE_OPENAI_ENDPOINT tanımlı değil…" — değer değil, yalnızca ad |
+| Adım 8 sonrası tarayıcı testleri (üç vaka; düzenle/kontrol/dışa aktar) | geçti, konsol temiz |
 
 ### Azure yolu neye karşı sınandı
 Yerel bir taklit sunucuya karşı (repo dışında): istek adresi, `api-key`
@@ -389,10 +393,15 @@ Kod değişikliği gerektirebilecek üç varsayım:
 
 ### Yapılmayanlar ve açık kalanlar
 - Gerçek modelle 5. kural ve D3 doğrulaması (§10).
-- `SAGLAYICI=azure` iken eksik değişken ve yanlış `SAGLAYICI` değeri
-  mesajları yazıldı ama bu oturumda elle denenmedi.
-- Adım 8 değişikliklerinden sonra tarayıcı testi yeniden koşulmadı (API
-  düzeyinde sınandı).
+- **Tekrarlanamayan bir takılma.** Adım 8 sonrası ilk tarayıcı testinde
+  `next dev` altında tek bir `/api/analyze` isteği 8,5 dakika sürdü (sahte
+  sağlayıcı normalde ~1,2 sn); test zaman aşımına düştü. İstek sonunda 200
+  döndü, içerik sızıntısı yok. Hemen ardından iki test tekrarlandı ve
+  sorunsuz geçti; üretim derlemesinde görülmedi. Kod yolu bunu açıklamıyor
+  (sahte gecikme sabit 600 ms). En olası açıklama, `next.config.ts`
+  değişikliği sonrası geliştirme sunucusunun yeniden derlemesi sırasında
+  istekle çakışma; **kanıtlanmadı**. Tekrar görülürse sunucu günlüğündeki
+  süre satırı ve hangi işlemin (üret/kontrol) takıldığı not edilmeli.
 - İçerik güvenlik politikası (CSP) eklenmedi.
 - Kullanıcının ses testi ve hekimin config incelemesi sürüyor.
 
