@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  cacheComponents: true,
+  // cacheComponents ve partialPrefetching KAPALI (D38). Sayfanın statik bir
+  // kabuğu önceden üretilirse içindeki betiklere istek başına nonce
+  // verilemez ve sıkı CSP mümkün olmaz. Uygulama hiçbir önbelleğe ihtiyaç
+  // duymuyor; sayfa her istekte üretiliyor.
   // Her yanıta eklenen tarayıcı güvenlik başlıkları.
   async headers() {
     return [
@@ -20,9 +23,19 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      {
+        // API yanıtları yalnızca JSON'dur: hiçbir şey yükleyemez, gömülemez.
+        // Sayfanın politikası src/proxy.ts'te.
+        source: "/api/:path*",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: "default-src 'none'; frame-ancestors 'none'",
+          },
+        ],
+      },
     ];
   },
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {

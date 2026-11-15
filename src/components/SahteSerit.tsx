@@ -31,11 +31,9 @@ export default function SahteSerit({
   return (
     <aside
       role="alert"
-      className="sticky top-0 z-20 flex flex-col gap-3 border-2 border-fuchsia-800 bg-fuchsia-100 px-5 py-4 text-fuchsia-950"
-      style={{
-        backgroundImage:
-          "repeating-linear-gradient(135deg, transparent 0 14px, rgba(134, 25, 143, 0.07) 14px 28px)",
-      }}
+      // Çizgili desen satır içi stil yerine sınıfla veriliyor: CSP satır içi
+      // stil özniteliklerine izin vermiyor (D38).
+      className="sticky top-0 z-20 flex flex-col gap-3 border-2 border-fuchsia-800 bg-fuchsia-100 bg-[repeating-linear-gradient(135deg,transparent_0_14px,rgba(134,25,143,0.07)_14px_28px)] px-5 py-4 text-fuchsia-950"
     >
       <div>
         <p className="text-sm font-bold uppercase tracking-wide">

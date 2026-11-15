@@ -127,6 +127,13 @@ diye. LLM çağrıları için aynı ayrım (`src/lib/llm.ts`).
 
 | D37 | **Aşama başına zaman aşımı + kullanıcı iptali.** Transkripsiyon varsayılan 180 sn (`ZAMAN_ASIMI_TRANSKRIPSIYON_SN`), not üretimi ve eksiklik kontrolü **her biri ayrı ayrı** varsayılan 90 sn (`ZAMAN_ASIMI_ANALIZ_SN`). Süre dolunca ya da istemci vazgeçince rota beklemeyi bırakır **ve sağlayıcıya giden istek de iptal edilir** (`src/lib/zamanAsimi.ts`). Yanıt 504 (süre) ya da 499 (iptal); mesaj yalnızca aşamayı ve süreyi söyler. Arayüzde her bekleme göstergesinin yanında "İptal et" var. | Kullanıcı kararı: 8,5 dakikalık takılmanın sebebini aramak yerine davranışı sınırla. **Varsayım:** "config'den tek satır" `.env.local` olarak yorumlandı, çünkü `anamnez.config.ts`'e dokunulmaması istendi ve süre klinik içerik değil, işletim ayarıdır. Geçersiz değer sessizce varsayılana düşmez, hata verir. İptal sinyali sağlayıcı katmanına `AsyncLocalStorage` ile ulaşır; böylece `transcribe(audio)` ve `generateNote(...)` imzaları değişmedi. Kontrol aşaması zaman aşımına uğrarsa not yine döner (D30). Hiçbir iptal veri kaybettirmez: transkripsiyonda kayıt, not üretiminde transkript, yeniden kontrolde not elde kalır. **Doğrulandı:** sahte ve taklit Azure ile 504 mesajları sınırda (0,31 sn / 1,07 sn) dönüyor; taklit Azure hem süre dolunca hem istemci 1 sn'de vazgeçince bağlantının ~1000 ms'de kesildiğini gördü; tarayıcıda üç aşamada iptal denendi. |
 
+| D38 | **Nonce tabanlı sıkı CSP** (`src/proxy.ts`). Üretimde: `default-src 'none'`; betik yalnızca istek başına nonce + `'strict-dynamic'`; stil yalnızca `'self'` + nonce; `img-src`/`font-src`/`connect-src` yalnızca `'self'`; `media-src blob:`; `object-src`, `base-uri`, `form-action`, `frame-ancestors` `'none'`; `upgrade-insecure-requests`; `require-trusted-types-for 'script'`. API yanıtlarında `default-src 'none'`. Bunun için `cacheComponents` ve `partialPrefetching` kapatıldı; sayfa her istekte üretiliyor. | Adım 8'den açık kalan son güvenlik kalemi. Nonce, `'unsafe-inline'` olmadan Next.js'in kendi satır içi betiklerine izin vermenin tek yolu; Next 16 belgesi nonce'un statik kabukla (PPR) uyumsuz olduğunu söylüyor, uygulama da hiçbir önbelleğe ihtiyaç duymuyor. Sahte şeritteki satır içi `style` özniteliği Tailwind sınıfına taşındı. **Üretimde hiçbir direktif gevşetilmedi:** tarayıcıda 11 adımlık tam akış (kayıt, blob oynatma, not, kontrol, katlanır gruplar, düzenleme, yeniden kontrol, pano, .txt, iptal, yeni muayene) sıfır ihlalle geçti; 10 betiğin 10'u nonce taşıyor, nonce her istekte değişiyor. |
+
+**D38 — yalnızca geliştirme modundaki gevşetmeler** (üretim politikası dev'de denendi, 63 ihlal verdi; aşağıdaki üçüyle sıfır):
+- `script-src 'unsafe-eval'` — React geliştirme modu hata ayıklama için `eval` kullanıyor ("React will never use eval() in production mode").
+- `style-src 'unsafe-inline'` (nonce yerine) — Next.js geliştirici araç çubuğu nonce'suz satır içi stil basıyor; nonce ile birlikte yazılırsa tarayıcı `'unsafe-inline'`ı yok saydığı için nonce kaldırıldı.
+- `require-trusted-types-for 'script'` kapalı — Turbopack'in anlık yenileme kodu ve React'in geliştirme sunucu bileşeni Trusted Types'a uymuyor.
+
 ### Ses kurulumu
 Tipik muayene **10 dakika**, mikrofon yaklaşık **1 metre** uzakta. Çalışır ama
 sınırda. Adım 3'te gerçek kurulumla test edilip transkript birlikte okunacak.
@@ -156,6 +163,7 @@ clinical-mvp/
                           #   32 maddelik kontrol listesi
     app/
       layout.tsx          # tr dili, latin-ext font, başlık         [VAR]
+    proxy.ts              # istek başına nonce'lu CSP (D38)         [VAR]
       globals.css         # Tailwind + tema                         [VAR]
       page.tsx            # tek sayfa                               [VAR - yer tutucu]
       api/
@@ -405,6 +413,6 @@ Kod değişikliği gerektirebilecek üç varsayım:
   değişikliği sonrası geliştirme sunucusunun yeniden derlemesi sırasında
   istekle çakışma; **kanıtlanmadı**. Tekrar görülürse sunucu günlüğündeki
   süre satırı ve hangi işlemin (üret/kontrol) takıldığı not edilmeli.
-- İçerik güvenlik politikası (CSP) eklenmedi.
+- ~~İçerik güvenlik politikası (CSP) eklenmedi.~~ D38 ile eklendi.
 - Kullanıcının ses testi ve hekimin config incelemesi sürüyor.
 
