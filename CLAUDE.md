@@ -416,3 +416,37 @@ Kod değişikliği gerektirebilecek üç varsayım:
 - ~~İçerik güvenlik politikası (CSP) eklenmedi.~~ D38 ile eklendi.
 - Kullanıcının ses testi ve hekimin config incelemesi sürüyor.
 
+---
+
+## 12. Git akışı (iki kişi, iki makine)
+
+**Depo:** https://github.com/AliEmreKeser/akribis-clinical-mvp — özel. Dal: `main`.
+İki kurucu iki ayrı bilgisayarda, iki ayrı Claude Code oturumuyla çalışıyor. Bu bölüm
+senkronizasyonun kullanıcıların hafızasına bırakılmaması içindir.
+
+### Claude Code bunları kendiliğinden yapar, sorulmasını beklemez
+
+1. **Oturumun ilk iş adımından önce `git pull --rebase origin main`.** Dosya okumadan,
+   plan yapmadan önce. Karşı taraf bir şey değiştirmiş olabilir; eski koda dayanan bir
+   plan boşa gider.
+2. **Her adım tamamlandığında commit.** Çalışma kuralı 3 gereği `CLAUDE.md` de aynı
+   commit'te güncel olmalı. Commit mesajı Türkçe ve açıklayıcı.
+3. **Adım bittiğinde `git push origin main`.** Kullanıcı istemese de push edilir;
+   unutulduğunda zarar veren taraf burasıdır. Push edilmemiş commit, karşı taraf için
+   yok hükmündedir.
+4. **Push reddedilirse** (uzakta yeni commit var): `git pull --rebase origin main`,
+   sonra tekrar push. Sessizce `--force` kullanma, asla.
+5. **Her commit öncesi `git status`.** `.env.local` listede görünüyorsa dur ve kullanıcıyı
+   uyar: `.gitignore` bozulmuş demektir, anahtar sızma riski vardır (2. değişmez kural).
+
+### Çakışma çıkarsa
+
+Çakışmayı kendi başına çözme ve taraf seçme. Dur, hangi dosyada ne çakıştığını sade bir
+dille anlat, kullanıcıya sor. Özellikle `src/config/anamnez.config.ts` çakışırsa: o dosya
+hekim kurucunun alanıdır, klinik içerik hakkında karar verme.
+
+### İş bölümü
+
+Hekim kurucu yalnızca `src/config/anamnez.config.ts` üzerinde çalışır. Diğer kurucu geri
+kalan her yerde. Bu sınıra uyulduğu sürece çakışma pratikte çıkmaz. Kullanıcı bu sınırın
+dışına çıkmak isterse önce karşı tarafın push etmiş olduğundan emin ol.

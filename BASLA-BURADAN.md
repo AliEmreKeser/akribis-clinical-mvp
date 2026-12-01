@@ -200,7 +200,7 @@ Sorun: Kapsama çok gevşek, bırakmış olanları kaçırıyor
 
 ---
 
-## 9. İki kişi aynı kod üzerinde: önce bunu çözün
+## 8b. İki kişi aynı kod üzerinde
 
 Bu zip bir **anlık görüntü**. İki kişi iki ayrı makinede, iki ayrı Claude Code oturumuyla
 aynı kodu değiştirmeye başlarsa iki gün içinde birbirinden kopmuş iki sürüm olur ve
@@ -220,6 +220,42 @@ git push -u origin main
 
 Depo kurulana kadar aynı dosyada aynı anda çalışmayın. En temiz iş bölümü şu: hekim
 `src/config/anamnez.config.ts` üzerinde, diğeri geri kalan her yerde.
+
+---
+
+## 9. Günlük git düzeni
+
+Depo: `https://github.com/AliEmreKeser/akribis-clinical-mvp` (özel). Dal: `main`.
+
+Git kendiliğinden senkronize olmaz. Üç komut işin tamamı:
+
+```bash
+git pull --rebase    # işe başlarken: karşı tarafın değişikliklerini al
+git add -A && git commit -m "ne yaptın"
+git push             # işi bitirince: kendi değişikliklerini gönder
+```
+
+**Bunları kendin yazmana gerek yok.** `CLAUDE.md` §12 Claude Code'a bu akışı zaten
+anlatıyor: oturum başında kendiliğinden `pull`, adım bitince `commit` ve `push` yapar.
+Yine de emin olmak istersen başlarken "önce pull yap" ve bitirirken "commit at ve push et"
+demen yeterli.
+
+Push edilmemiş bir commit karşı taraf için yok hükmündedir. Günün sonunda push edilmiş
+olsun.
+
+### İş bölümü
+
+Hekim kurucu yalnızca `src/config/anamnez.config.ts` üzerinde çalışır, diğer kurucu geri
+kalan her yerde. Bu sınıra uyulduğu sürece çakışma pratikte çıkmaz. Aynı dosyayı aynı
+anda ikiniz değiştirirseniz git çakışma çıkarır; o zaman Claude Code'a sorun, kendi
+başınıza dosya silerek çözmeye çalışmayın.
+
+### Hiçbir zaman
+
+- `.env.local` dosyasını commit etmeyin. `.gitignore` onu zaten dışlıyor; `git status`
+  çıktısında görünürse durun ve söyleyin.
+- Bir şey bozulduğunda dosya silmeyin. Push edilmiş her commit geri alınabilir.
+- Zip ile dosya alışverişi yapmayın. Depo kurulduktan sonra zip yalnızca ayrışma üretir.
 
 ---
 
